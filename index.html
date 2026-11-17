@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AURUM — Fine Jewellery</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Italiana&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400;1,500;1,600&family=Tenor+Sans&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+
+  <!-- ══ HAIRLINE SCROLL PROGRESS ══ -->
+  <div class="scroll-progress" id="scrollProgress"></div>
+
+  <!-- ══ LOADER ══ -->
+  <div class="loader" id="loader">
+    <div class="loader-inner">
+      <div class="loader-logo">AURUM</div>
+      <div class="loader-sub">MAISON DE HAUTE JOAILLERIE · PARIS</div>
+      <div class="loader-line"><span></span></div>
+    </div>
+  </div>
+
+  <!-- ══ CURSOR ══ -->
+  <div class="cursor-ring" id="cursorRing"><span class="cursor-text" id="cursorText"></span></div>
+  <div class="cursor-dot"  id="cursorDot"></div>
+
+  <!-- ══════════════════════════
+       NAV
+  ══════════════════════════ -->
+  <nav class="nav dark-nav" id="nav">
+    <div class="nav-left">
+      <a href="#collections">Collections</a>
+      <a href="#high-jewellery">High Jewellery</a>
+      <a href="#icon">The Icon</a>
+    </div>
+    <div class="nav-logo">
+      <a href="#">AURUM</a>
+    </div>
+    <div class="nav-right">
+      <a href="#maison">The Maison</a>
+      <a href="#contact">Contact</a>
+      <button class="nav-search" aria-label="Search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+        </svg>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ══════════════════════════
+       HERO — ROLLS-ROYCE MINIMALIST PRODUCT STAGE
+  ══════════════════════════ -->
+  <section class="hero" id="hero">
+    <!-- Full-viewport unobstructed physical jewellery photography -->
+    <div class="hero-media">
+      <img
+        id="heroProductImg"
+        src="https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=1920&q=95&fit=crop&crop=center"
+        alt="L'Étoile Solitaire Diamond Ring"
+        class="hero-img"
+      />
+    </div>
+    <!-- Subtle top/bottom edge-only vignette (center jewel stays 100% untouched) -->
+    <div class="hero-edge-vignette"></div>
+
+    <!-- Minimum Text Exposure: Only Piece Name + Single Discover Pill -->
+    <div class="hero-minimal">
+      <h1 class="hero-title" id="heroTitle">
+        <span class="hero-line">L'Étoile <em class="hero-italic">Solitaire</em></span>
+      </h1>
+      <a href="#collections" class="rr-pill cta-primary">
+        <span>Discover</span>
+        <span class="rr-arrow">→</span>
+      </a>
+    </div>
+
+    <!-- Discreet numeric switcher (bottom-right) -->
+    <div class="hero-indices" role="tablist" aria-label="Featured Pieces">
+      <button class="idx-btn active" data-index="0" aria-label="Piece 01">01</button>
+      <button class="idx-btn" data-index="1" aria-label="Piece 02">02</button>
+      <button class="idx-btn" data-index="2" aria-label="Piece 03">03</button>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════
+       COLLECTIONS
+  ══════════════════════════ -->
+  <section class="collections" id="collections">
+    <div class="collections-header">
+      <span class="section-eyebrow">— Collections —</span>
+      <h2 class="section-title">Curated for the <em>Extraordinary</em></h2>
+    </div>
+
+    <div class="collections-grid">
+
+      <!-- 01 · Necklace -->
+      <article class="col-card">
+        <div class="col-card__visual">
+          <span class="col-card__index">01</span>
+          <img
+            src="https://images.unsplash.com/photo-1599643477877-530eb83abc8e?w=1200&q=90&fit=crop&crop=center"
+            alt="Lumière Éternelle Emerald Pendant"
+            class="col-img col-img--primary"
+          />
+          <img
+            src="https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=1200&q=90&fit=crop&crop=center"
+            alt="Lumière Éternelle Alternate View"
+            class="col-img col-img--hover"
+            aria-hidden="true"
+          />
+        </div>
+        <div class="col-card__info">
+          <div class="col-card__meta">
+            <span class="col-card__cat">Necklaces</span>
+            <span class="col-card__material">18K Solid Gold</span>
+          </div>
+          <h3 class="col-card__title">Lumière Éternelle</h3>
+          <p class="col-card__desc">Faceted deep emerald pendant suspended on hand-forged 18k gold links.</p>
+          <div class="col-card__footer">
+            <span class="col-card__price">€ 24,500</span>
+            <a href="#contact" class="col-card__link">Discover <span>→</span></a>
+          </div>
+        </div>
+      </article>
+
+      <!-- 02 · Ring -->
+      <article class="col-card">
+        <div class="col-card__visual">
+          <span class="col-card__index">02</span>
+          <img
+            src="https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=1200&q=90&fit=crop&crop=center"
+            alt="L'Étoile Solitaire Diamond Ring"
+            class="col-img col-img--primary"
+          />
+          <img
+            src="https://images.unsplash.com/photo-1603561591411-07134e71a2a9?w=1200&q=90&fit=crop&crop=center"
+            alt="L'Étoile Solitaire Alternate View"
+            class="col-img col-img--hover"
+            aria-hidden="true"
+          />
+        </div>
+        <div class="col-card__info">
+          <div class="col-card__meta">
+            <span class="col-card__cat">Rings</span>
+            <span class="col-card__material">18K Gold & Platinum</span>
+          </div>
+          <h3 class="col-card__title">L'Étoile Solitaire</h3>
+          <p class="col-card__desc">Brilliant-cut diamond framed by a luminous hand-set micro-pavé halo.</p>
+          <div class="col-card__footer">
+            <span class="col-card__price">€ 18,900</span>
+            <a href="#contact" class="col-card__link">Discover <span>→</span></a>
+          </div>
+        </div>
+      </article>
+
+      <!-- 03 · Pendant -->
+      <article class="col-card">
+        <div class="col-card__visual">
+          <span class="col-card__index">03</span>
+          <img
+            src="https://images.unsplash.com/photo-1598560917505-59a3ad559071?w=1200&q=90&fit=crop&crop=center"
+            alt="Halo Diamant Platinum Pendant"
+            class="col-img col-img--primary"
+          />
+          <img
+            src="https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=1200&q=90&fit=crop&crop=center"
+            alt="Halo Diamant Alternate View"
+            class="col-img col-img--hover"
+            aria-hidden="true"
+          />
+        </div>
+        <div class="col-card__info">
+          <div class="col-card__meta">
+            <span class="col-card__cat">Pendants</span>
+            <span class="col-card__material">Platinum 950</span>
+          </div>
+          <h3 class="col-card__title">Halo Diamant</h3>
+          <p class="col-card__desc">Cushion diamond pendant framed by 18 brilliant-cut stones on a box chain.</p>
+          <div class="col-card__footer">
+            <span class="col-card__price">€ 32,000</span>
+            <a href="#contact" class="col-card__link">Discover <span>→</span></a>
+          </div>
+        </div>
+      </article>
+
+      <!-- 04 · Earrings -->
+      <article class="col-card">
+        <div class="col-card__visual">
+          <span class="col-card__index">04</span>
+          <img
+            src="https://images.unsplash.com/photo-1617038260897-41a1f14a8ca0?w=1200&q=90&fit=crop&crop=center"
+            alt="Soleil Torsadé Sculptural 18K Gold Hoops"
+            class="col-img col-img--primary"
+          />
+          <img
+            src="https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=1200&q=90&fit=crop&crop=center"
+            alt="Soleil Torsadé Alternate View"
+            class="col-img col-img--hover"
+            aria-hidden="true"
+          />
+        </div>
+        <div class="col-card__info">
+          <div class="col-card__meta">
+            <span class="col-card__cat">Earrings</span>
+            <span class="col-card__material">18K Solid Gold</span>
+          </div>
+          <h3 class="col-card__title">Soleil Torsadé</h3>
+          <p class="col-card__desc">Sculptural braided 18k solid gold hoops hand-polished to mirror brilliance.</p>
+          <div class="col-card__footer">
+            <span class="col-card__price">€ 14,200</span>
+            <a href="#contact" class="col-card__link">Discover <span>→</span></a>
+          </div>
+        </div>
+      </article>
+
+    </div>
+  </section>
+
+  <!-- ══════════════════════════
+       HIGH JEWELLERY
+  ══════════════════════════ -->
+  <section class="high-jewellery" id="high-jewellery">
+    <div class="hj-inner">
+
+      <div class="hj-text">
+        <span class="section-eyebrow">— Haute Joaillerie —</span>
+        <h2 class="section-title">The Art of <em>Exceptional</em></h2>
+        <p class="hj-body">
+          Each piece from our High Jewellery atelier is a singular creation — taking months to conceive, craft, and set by the hands of our master artisans in Paris. These are not merely jewels; they are heirlooms in waiting.
+        </p>
+        <div class="hj-stats">
+          <div class="hj-stat">
+            <div class="hj-num">137</div>
+            <div class="hj-label">years of savoir-faire</div>
+          </div>
+          <div class="hj-stat">
+            <div class="hj-num">3,000+</div>
+            <div class="hj-label">unique creations</div>
+          </div>
+          <div class="hj-stat">
+            <div class="hj-num">48</div>
+            <div class="hj-label">master artisans</div>
+          </div>
+        </div>
+        <a href="#contact" class="cta-primary">Request Private Appointment</a>
+      </div>
+
+      <div class="hj-visual">
+        <div class="hj-img-frame">
+          <img
+            src="https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=900&q=90&fit=crop&crop=center"
+            alt="High jewellery creation"
+            class="hj-img"
+          />
+          <div class="hj-img-border"></div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ══════════════════════════
+       PHILOSOPHY
+  ══════════════════════════ -->
+  <section class="philosophy" id="maison">
+    <div class="container">
+      <div class="phil-header">
+        <span class="section-eyebrow">— Our Philosophy —</span>
+        <h2 class="section-title">The Four Pillars of <em>Aurum</em></h2>
+      </div>
+      <div class="philosophy-grid">
+        <div class="phil-card">
+          <div class="phil-img-wrap">
+            <img src="https://images.unsplash.com/photo-1543294001-f7cd5d7fb516?w=600&q=80&fit=crop&crop=center" alt="Gemstones" />
+          </div>
+          <h3>Exceptional Gemstones</h3>
+          <p>Only the rarest gems — ethically sourced from the world's finest mines — find their place in an Aurum creation.</p>
+        </div>
+        <div class="phil-card">
+          <div class="phil-img-wrap">
+            <img src="https://images.unsplash.com/photo-1584302179602-e4c3d3fd629d?w=600&q=80&fit=crop&crop=center" alt="Craftsmanship" />
+          </div>
+          <h3>Master Craftsmanship</h3>
+          <p>Each piece passes through 48 pairs of expert hands. From sketch to final setting, every detail is considered.</p>
+        </div>
+        <div class="phil-card">
+          <div class="phil-img-wrap">
+            <img src="https://images.unsplash.com/photo-1602751584552-8ba73aad10e1?w=600&q=80&fit=crop&crop=center" alt="Heritage" />
+          </div>
+          <h3>Timeless Heritage</h3>
+          <p>137 years of uninterrupted creation. Our archives hold over 3,000 original designs, each a chapter in history.</p>
+        </div>
+        <div class="phil-card">
+          <div class="phil-img-wrap">
+            <img src="https://images.unsplash.com/photo-1619119069152-a2b331eb392a?w=600&q=80&fit=crop&crop=center" alt="Bespoke" />
+          </div>
+          <h3>Bespoke Creation</h3>
+          <p>Your vision, made eternal. Our ateliers create one-of-a-kind commissions for the most discerning of patrons.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════
+       FEATURED PIECE
+  ══════════════════════════ -->
+  <section class="featured-piece" id="icon">
+    <div class="fp-bg-img">
+      <img
+        src="https://images.unsplash.com/photo-1617038260897-41a1f14a8ca0?w=1600&q=85&fit=crop&crop=center"
+        alt="La Magnifique — the icon diamond"
+        class="fp-bg-photo"
+      />
+      <div class="fp-overlay"></div>
+    </div>
+
+    <div class="fp-content">
+      <div class="fp-label">The Icon</div>
+      <h2 class="fp-title">
+        La
+        <em>Magnifique</em>
+      </h2>
+      <p class="fp-body">
+        A 42-carat D-flawless diamond set in platinum, surrounded by 128 hand-cut brilliant diamonds. A piece made once, owned forever.
+      </p>
+      <div class="fp-price">From € 1,200,000</div>
+      <a href="#contact" class="cta-primary">Enquire Now</a>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════
+       LOOKBOOK STRIP
+  ══════════════════════════ -->
+  <section class="lookbook">
+    <div class="lookbook-track">
+      <div class="lb-item">
+        <img src="https://images.unsplash.com/photo-1588444837495-c6cfeb53f32d?w=500&q=80&fit=crop&crop=center" alt="Jewel 1"/>
+      </div>
+      <div class="lb-item">
+        <img src="https://images.unsplash.com/photo-1620656798579-1984d9e87df7?w=500&q=80&fit=crop&crop=center" alt="Jewel 2"/>
+      </div>
+      <div class="lb-item">
+        <img src="https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=500&q=80&fit=crop&crop=center" alt="Jewel 3"/>
+      </div>
+      <div class="lb-item">
+        <img src="https://images.unsplash.com/photo-1603561591411-07134e71a2a9?w=600&q=85&fit=crop&crop=center" alt="Jewel 4"/>
+      </div>
+      <div class="lb-item">
+        <img src="https://images.unsplash.com/photo-1596944924616-7b38e7cfac36?w=600&q=85&fit=crop&crop=center" alt="Jewel 5"/>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════
+       PRESS
+  ══════════════════════════ -->
+  <section class="press-section">
+    <div class="container">
+      <span class="section-eyebrow">— As Featured In —</span>
+      <div class="press-logos">
+        <div class="press-item">Vogue</div>
+        <div class="press-sep">◆</div>
+        <div class="press-item">Harper's Bazaar</div>
+        <div class="press-sep">◆</div>
+        <div class="press-item">Forbes</div>
+        <div class="press-sep">◆</div>
+        <div class="press-item">Financial Times</div>
+        <div class="press-sep">◆</div>
+        <div class="press-item">The Times</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════
+       CONTACT
+  ══════════════════════════ -->
+  <section class="contact-section" id="contact">
+    <div class="contact-inner">
+      <span class="section-eyebrow">— Bespoke Services —</span>
+      <h2 class="section-title">Begin Your <em>Story</em></h2>
+      <p class="contact-body">
+        Our private client advisors are available to curate a bespoke experience tailored to your desires. All consultations are strictly confidential and by invitation.
+      </p>
+      <form class="contact-form" id="contactForm">
+        <div class="form-row">
+          <div class="form-field">
+            <label>Full Name</label>
+            <input type="text" placeholder="Your name"/>
+          </div>
+          <div class="form-field">
+            <label>Email</label>
+            <input type="email" placeholder="your@email.com"/>
+          </div>
+        </div>
+        <div class="form-field">
+          <label>How may we assist you?</label>
+          <select>
+            <option value="">Select an enquiry</option>
+            <option>High Jewellery Consultation</option>
+            <option>Bespoke Commission</option>
+            <option>Private Viewing</option>
+            <option>Gift Curation</option>
+            <option>Existing Order</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>Message</label>
+          <textarea placeholder="Tell us about your vision…" rows="4"></textarea>
+        </div>
+        <button type="submit" class="cta-primary form-submit">Submit Enquiry</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════
+       FOOTER
+  ══════════════════════════ -->
+  <footer class="footer">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <div class="footer-logo">AURUM</div>
+        <p>Est. 1887 · Paris · London · Dubai · Mumbai</p>
+      </div>
+      <div class="footer-nav">
+        <div class="fn-col">
+          <h4>Collections</h4>
+          <a href="#">High Jewellery</a>
+          <a href="#">Rings</a>
+          <a href="#">Necklaces</a>
+          <a href="#">Bracelets</a>
+          <a href="#">Earrings</a>
+        </div>
+        <div class="fn-col">
+          <h4>The Maison</h4>
+          <a href="#">Our Heritage</a>
+          <a href="#">Craftsmanship</a>
+          <a href="#">Sustainability</a>
+          <a href="#">Careers</a>
+        </div>
+        <div class="fn-col">
+          <h4>Services</h4>
+          <a href="#">Private Appointments</a>
+          <a href="#">Bespoke</a>
+          <a href="#">Repair & Care</a>
+          <a href="#">Gift Wrapping</a>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <div class="footer-copy">© 2026 Aurum Fine Jewellery. All rights reserved.</div>
+      <div class="footer-links">
+        <a href="#">Privacy Policy</a>
+        <span>·</span>
+        <a href="#">Terms of Service</a>
+        <span>·</span>
+        <a href="#">Cookie Settings</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollToPlugin.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
