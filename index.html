@@ -40,6 +40,9 @@
   ══════════════════════════ -->
   <nav class="nav dark-nav" id="nav">
     <div class="nav-left">
+      <button class="nav-hamburger" id="navHamburger" aria-label="Open menu" aria-expanded="false" aria-controls="mobileDrawer">
+        <span></span><span></span><span></span>
+      </button>
       <a href="#collections">Collections</a>
       <a href="#high-jewellery">High Jewellery</a>
       <a href="#icon">The Icon</a>
@@ -50,13 +53,36 @@
     <div class="nav-right">
       <a href="#maison">The Maison</a>
       <a href="#contact">Contact</a>
-      <button class="nav-search" aria-label="Search">
+      <button class="nav-search" id="navSearch" aria-label="Search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
           <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
         </svg>
       </button>
     </div>
   </nav>
+
+  <!-- ══ MOBILE NAVIGATION DRAWER ══ -->
+  <div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
+    <div class="mobile-drawer__inner">
+      <a href="#collections" class="mobile-drawer__link">Collections</a>
+      <a href="#high-jewellery" class="mobile-drawer__link">High Jewellery</a>
+      <a href="#icon" class="mobile-drawer__link">The Icon</a>
+      <a href="#maison" class="mobile-drawer__link">The Maison</a>
+      <a href="#contact" class="mobile-drawer__link">Contact</a>
+    </div>
+  </div>
+
+  <!-- ══ SEARCH OVERLAY ══ -->
+  <div class="search-overlay" id="searchOverlay" aria-hidden="true">
+    <div class="search-overlay__panel">
+      <div class="search-overlay__head">
+        <span class="search-overlay__label">Search Creations</span>
+        <button class="search-overlay__close" id="searchClose" aria-label="Close search">×</button>
+      </div>
+      <input type="search" id="searchInput" class="search-overlay__input" placeholder="Search ring, pendant, bracelet, earrings..." autocomplete="off"/>
+      <div class="search-overlay__results" id="searchResults"></div>
+    </div>
+  </div>
 
   <!-- ══════════════════════════
        HERO — 3D INTERACTIVE SHOWCASE STAGE
@@ -316,10 +342,10 @@
   <section class="featured-piece" id="icon">
     <div class="fp-bg-img">
       <div
-        class="glb-stage glb-stage--dark fp-bg-photo"
-        data-glb="assets/ring.glb"
-        data-preset="fp-ring"
-        aria-label="La Magnifique 3D Icon Ring"
+        class="glb-stage glb-stage--dark glb-stage--fp fp-bg-photo"
+        data-glb="assets/earrings.glb"
+        data-preset="fp-earrings"
+        aria-label="La Magnifique 3D Asymmetric Diamond and Sapphire Earrings"
       ></div>
       <div class="fp-overlay"></div>
     </div>
@@ -331,7 +357,7 @@
         <em>Magnifique</em>
       </h2>
       <p class="fp-body">
-        A 42-carat D-flawless diamond set in platinum, surrounded by 128 hand-cut brilliant diamonds. A piece made once, owned forever.
+        Sculpted 18k gold ribbon earrings uniting brilliant-cut white diamonds with deep royal blue sapphires. A piece made once, owned forever.
       </p>
       <div class="fp-price">From € 1,200,000</div>
       <a href="#contact" class="cta-primary">Enquire Now</a>

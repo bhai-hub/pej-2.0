@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const { gsap, ScrollTrigger, ScrollToPlugin } = window;
@@ -16,7 +16,7 @@ const Aurum3D = (function createAurum3DEngine() {
   const isLowEnd =
     (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
     (navigator.deviceMemory && navigator.deviceMemory <= 4);
-  const MAX_DPR = isLowEnd ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.4);
+  const MAX_DPR = isLowEnd ? 1.15 : Math.min(window.devicePixelRatio || 1, 1.5);
   const IDLE_FPS_MS = isLowEnd ? 32 : 16;
 
   // Single offscreen WebGLRenderer shared across every .glb-stage
@@ -27,14 +27,14 @@ const Aurum3D = (function createAurum3DEngine() {
   const renderer = new THREE.WebGLRenderer({
     canvas: glCanvas,
     alpha: true,
-    antialias: !isLowEnd,
+    antialias: true,
     powerPreference: 'high-performance',
   });
   renderer.setPixelRatio(1);
   renderer.setSize(glWidth, glHeight, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.38;
+  renderer.toneMappingExposure = 1.44;
   renderer.setClearColor(0x000000, 0);
   renderer.setScissorTest(true);
 
@@ -44,20 +44,20 @@ const Aurum3D = (function createAurum3DEngine() {
   const scene = new THREE.Scene();
   scene.environment = envTexture;
   if ('environmentIntensity' in scene) {
-    scene.environmentIntensity = 1.45;
+    scene.environmentIntensity = 1.55;
   }
 
   // Luxury 3-point jewellery lighting rig (champagne key + cool diamond rim + bottom bounce)
-  const keyLight = new THREE.DirectionalLight(0xfff5e4, 2.3);
+  const keyLight = new THREE.DirectionalLight(0xfff5e4, 2.4);
   keyLight.position.set(2.8, 3.6, 4.2);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight(0xeef4ff, 1.35);
+  const rimLight = new THREE.DirectionalLight(0xeef4ff, 1.55);
   rimLight.position.set(-3.4, 2.2, 2.4);
   scene.add(rimLight);
 
-  const fillLight = new THREE.DirectionalLight(0xffe6c7, 0.95);
-  fillLight.position.set(0.4, -3.2, 2.5);
+  const fillLight = new THREE.DirectionalLight(0xffe6c7, 1.25);
+  fillLight.position.set(0.4, -3.2, 2.8);
   scene.add(fillLight);
 
   const modelRoot = new THREE.Group();
@@ -65,41 +65,64 @@ const Aurum3D = (function createAurum3DEngine() {
 
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
 
-  // Draco + GLTF loader with cached normalized template per URL
-  const dracoLoader = new DRACOLoader();
-  dracoLoader.setDecoderPath(
-    'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'
-  );
+  // Fast single-file Meshopt + GLTF loader with cached normalized template per URL
   const gltfLoader = new GLTFLoader();
-  gltfLoader.setDRACOLoader(dracoLoader);
+  gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 
   const modelCache = new Map();
+  const readyModels = new Set();
+
+  function loadWithRetry(url, retriesLeft = 2) {
+    return new Promise((resolve, reject) => {
+      Promise.resolve(MeshoptDecoder.ready)
+        .then(() => {
+          gltfLoader.load(
+            url,
+            (gltf) => {
+              const root = gltf.scene;
+              const box = new THREE.Box3().setFromObject(root);
+              const size = box.getSize(new THREE.Vector3());
+              const center = box.getCenter(new THREE.Vector3());
+              root.position.sub(center);
+
+              const maxDim = Math.max(size.x, size.y, size.z) || 1;
+              const wrapper = new THREE.Group();
+              root.scale.setScalar(2.0 / maxDim);
+              wrapper.add(root);
+              readyModels.add(url);
+              resolve(wrapper);
+            },
+            undefined,
+            (err) => {
+              if (retriesLeft > 0) {
+                setTimeout(() => {
+                  loadWithRetry(url, retriesLeft - 1).then(resolve, reject);
+                }, 600);
+              } else {
+                reject(err);
+              }
+            }
+          );
+        })
+        .catch(reject);
+    });
+  }
 
   function loadModel(url) {
     if (!modelCache.has(url)) {
-      const promise = new Promise((resolve, reject) => {
-        gltfLoader.load(
-          url,
-          (gltf) => {
-            const root = gltf.scene;
-            const box = new THREE.Box3().setFromObject(root);
-            const size = box.getSize(new THREE.Vector3());
-            const center = box.getCenter(new THREE.Vector3());
-            root.position.sub(center);
-
-            const maxDim = Math.max(size.x, size.y, size.z) || 1;
-            const wrapper = new THREE.Group();
-            root.scale.setScalar(2.0 / maxDim);
-            wrapper.add(root);
-            resolve(wrapper);
-          },
-          undefined,
-          reject
-        );
-      });
-      modelCache.set(url, promise);
+      modelCache.set(
+        url,
+        loadWithRetry(url).catch((err) => {
+          modelCache.delete(url);
+          throw err;
+        })
+      );
     }
     return modelCache.get(url);
+  }
+
+  function isModelReady(url) {
+    return readyModels.has(url);
   }
 
   // Framing presets tailored to each model's geometry & section layout
@@ -120,7 +143,7 @@ const Aurum3D = (function createAurum3DEngine() {
     'phil-pendant':   { camPos: [0, 0.02, 3.95], targetY: 0, rotX: 0.06, rotY: 0.14,  mode: 'swing', speed: 0.42, amp: 0.34 },
     'phil-earrings2': { camPos: [0, 0.00, 4.00], targetY: 0, rotX: 0.04, rotY: 0.12,  mode: 'swing', speed: 0.44, amp: 0.36 },
 
-    'fp-ring':       { camPos: [0, 0.16, 4.35], targetY: 0, rotX: 0.38, rotY: -0.72, mode: 'spin',  speed: 0.18, amp: 0, desktopOffsetX: -0.76 },
+    'fp-earrings':   { camPos: [0, 0.03, 4.35], targetY: 0, rotX: 0.04, rotY: -0.14, mode: 'swing', speed: 0.42, amp: 0.34, desktopOffsetX: -0.92 },
 
     'lb-ring':       { camPos: [0, 0.15, 3.95], targetY: 0, rotX: 0.36, rotY: -0.55, mode: 'spin',  speed: 0.22, amp: 0 },
     'lb-pendant':    { camPos: [0, 0.02, 4.00], targetY: 0, rotX: 0.06, rotY: 0.14,  mode: 'swing', speed: 0.45, amp: 0.34 },
@@ -144,7 +167,7 @@ const Aurum3D = (function createAurum3DEngine() {
     const rect = stage.el.getBoundingClientRect();
     const cssW = Math.max(1, Math.round(rect.width));
     const cssH = Math.max(1, Math.round(rect.height));
-    const cap = stage.isHero ? MAX_DPR : Math.min(MAX_DPR, 1.25);
+    const cap = stage.isShowcase ? MAX_DPR : Math.min(MAX_DPR, 1.25);
     const pxW = Math.max(2, Math.round(cssW * cap));
     const pxH = Math.max(2, Math.round(cssH * cap));
     if (stage.canvas.width !== pxW || stage.canvas.height !== pxH) {
@@ -163,7 +186,9 @@ const Aurum3D = (function createAurum3DEngine() {
     stage.velYaw = 0;
     stage.velPitch = 0;
     stage.phase = Math.random() * Math.PI * 2;
-    stage.el.classList.add('is-loading');
+    if (!stage.mesh) {
+      stage.el.classList.add('is-loading');
+    }
 
     const reqId = ++stage.reqId;
     loadModel(url)
@@ -194,6 +219,10 @@ const Aurum3D = (function createAurum3DEngine() {
       canvas,
       ctx,
       isHero: el.classList.contains('glb-stage--hero'),
+      isShowcase:
+        el.classList.contains('glb-stage--hero') ||
+        el.classList.contains('glb-stage--fp') ||
+        el.classList.contains('hj-img'),
       mesh: null,
       preset: PRESETS[presetName] || PRESETS['card-pendant'],
       url,
@@ -249,21 +278,7 @@ const Aurum3D = (function createAurum3DEngine() {
     return stage;
   }
 
-  // Lazy-load right before scrolling into view; render only when visible
-  const preloadObserver = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        const stage = stages.get(entry.target);
-        if (stage && !stage.mesh && stage.reqId === 0) {
-          attachStageMesh(stage, stage.url, stage.el.dataset.preset);
-        }
-        preloadObserver.unobserve(entry.target);
-      });
-    },
-    { rootMargin: '450px 0px' }
-  );
-
+  // Render only stages currently visible in the viewport
   const visibleObserver = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
@@ -271,9 +286,6 @@ const Aurum3D = (function createAurum3DEngine() {
         if (!stage) return;
         if (entry.isIntersecting) {
           visibleStages.add(stage);
-          if (stage.reqId === 0) {
-            attachStageMesh(stage, stage.url, stage.el.dataset.preset);
-          }
           stage.needsPaint = true;
         } else {
           visibleStages.delete(stage);
@@ -350,22 +362,22 @@ const Aurum3D = (function createAurum3DEngine() {
   }
 
   function init() {
+    // Eagerly fetch all 5 compressed GLBs in parallel (total ~1.2 MB)
+    loadModel('assets/ring.glb');
+    loadModel('assets/pendant.glb');
+    loadModel('assets/bracelet.glb');
+    loadModel('assets/earrings.glb');
+    loadModel('assets/earrings2.glb');
+
     document.querySelectorAll('.glb-stage').forEach((el) => {
       const stage = registerStage(el);
       if (!stage) return;
+      attachStageMesh(stage, stage.url, el.dataset.preset);
       if (stage.isHero) {
-        attachStageMesh(stage, stage.url, el.dataset.preset);
         visibleStages.add(stage);
-      } else {
-        preloadObserver.observe(el);
       }
       visibleObserver.observe(el);
     });
-
-    // Preload the 3 hero showcase GLBs right away
-    loadModel('assets/ring.glb');
-    loadModel('assets/pendant.glb');
-    loadModel('assets/earrings.glb');
 
     window.addEventListener('resize', () => {
       visibleStages.forEach((s) => { s.needsPaint = true; });
@@ -387,7 +399,7 @@ const Aurum3D = (function createAurum3DEngine() {
     return Boolean(stage && stage.dragging);
   }
 
-  return { init, switchStageModel, isDraggingHero, loadModel };
+  return { init, switchStageModel, isDraggingHero, loadModel, isModelReady };
 })();
 
 Aurum3D.init();
@@ -438,7 +450,7 @@ Aurum3D.init();
 
 function initNavAnim() {
   gsap.fromTo(
-    '.nav-left a, .nav-right a, .nav-logo a, .nav-search',
+    '.nav-left a, .nav-right a, .nav-logo a, .nav-search, .nav-hamburger',
     { opacity: 0, y: -10 },
     {
       opacity: 1,
@@ -449,6 +461,83 @@ function initNavAnim() {
       clearProps: 'transform',
     }
   );
+
+  // Mobile Hamburger Menu Drawer
+  const hamburger = document.getElementById('navHamburger');
+  const drawer = document.getElementById('mobileDrawer');
+  if (hamburger && drawer) {
+    const toggleDrawer = (open) => {
+      const next = typeof open === 'boolean' ? open : !drawer.classList.contains('is-open');
+      drawer.classList.toggle('is-open', next);
+      hamburger.classList.toggle('is-open', next);
+      hamburger.setAttribute('aria-expanded', String(next));
+      drawer.setAttribute('aria-hidden', String(!next));
+      document.body.style.overflow = next ? 'hidden' : '';
+    };
+    hamburger.addEventListener('click', () => toggleDrawer());
+    drawer.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => toggleDrawer(false));
+    });
+  }
+
+  // Luxury Search Overlay
+  const searchBtn = document.getElementById('navSearch');
+  const searchOverlay = document.getElementById('searchOverlay');
+  const searchClose = document.getElementById('searchClose');
+  const searchInput = document.getElementById('searchInput');
+  const searchResults = document.getElementById('searchResults');
+  if (searchBtn && searchOverlay && searchInput && searchResults) {
+    const catalog = [
+      { name: "L'Étoile Solitaire", cat: 'Rings · Hero', target: '#hero' },
+      { name: 'Lumière Éternelle', cat: 'Pendants · € 24,500', target: '#collections' },
+      { name: 'Lien Céleste', cat: 'Bracelets · € 18,900', target: '#collections' },
+      { name: 'Éclat Dual', cat: 'Earrings · € 32,000', target: '#collections' },
+      { name: 'Soleil Torsadé', cat: 'Drop Earrings · € 14,200', target: '#collections' },
+      { name: 'La Magnifique', cat: 'The Icon · Earrings', target: '#icon' },
+    ];
+    const renderResults = (q = '') => {
+      const term = q.trim().toLowerCase();
+      const hits = catalog.filter(
+        (c) => c.name.toLowerCase().includes(term) || c.cat.toLowerCase().includes(term)
+      );
+      searchResults.innerHTML = hits
+        .map(
+          (h) =>
+            `<a href="${h.target}" class="search-result-item"><span class="search-result-item__name">${h.name}</span><span class="search-result-item__cat">${h.cat}</span></a>`
+        )
+        .join('');
+      searchResults.querySelectorAll('a').forEach((a) => {
+        a.addEventListener('click', (e) => {
+          toggleSearch(false);
+          const href = a.getAttribute('href');
+          const target = href && document.querySelector(href);
+          if (target) {
+            e.preventDefault();
+            gsap.to(window, {
+              scrollTo: { y: target, offsetY: 50 },
+              duration: 1.3,
+              ease: 'power4.inOut',
+            });
+          }
+        });
+      });
+    };
+    const toggleSearch = (open) => {
+      const next = typeof open === 'boolean' ? open : !searchOverlay.classList.contains('is-open');
+      searchOverlay.classList.toggle('is-open', next);
+      searchOverlay.setAttribute('aria-hidden', String(!next));
+      if (next) {
+        renderResults('');
+        setTimeout(() => searchInput.focus(), 80);
+      }
+    };
+    searchBtn.addEventListener('click', () => toggleSearch(true));
+    if (searchClose) searchClose.addEventListener('click', () => toggleSearch(false));
+    searchOverlay.addEventListener('click', (e) => {
+      if (e.target === searchOverlay) toggleSearch(false);
+    });
+    searchInput.addEventListener('input', () => renderResults(searchInput.value));
+  }
 
   // Smooth velvet anchor scroll
   document.querySelectorAll('a[href^="#"]').forEach((a) => {
@@ -509,6 +598,12 @@ function initNavAnim() {
       duration: 1.1,
       ease: 'power3.inOut',
     }, '-=0.6')
+    .addPause('+=0', () => {
+      Promise.race([
+        Aurum3D.loadModel('assets/ring.glb').catch(() => {}),
+        new Promise((r) => setTimeout(r, 2500)),
+      ]).then(() => tl.play());
+    })
     .to('.loader-inner', {
       opacity: 0,
       y: -25,
@@ -689,34 +784,38 @@ function initHeroAnim() {
 
     buttons.forEach((b, i) => b.classList.toggle('active', i === idx));
 
-    const tl = gsap.timeline({
-      onComplete: () => { isSwitching = false; },
-    });
+    Aurum3D.loadModel(piece.glb)
+      .catch(() => {})
+      .finally(() => {
+        const tl = gsap.timeline({
+          onComplete: () => { isSwitching = false; },
+        });
 
-    tl
-      .to(titleEl, { y: -14, opacity: 0, duration: 0.38, ease: 'power2.in' }, 0)
-      .to(stageEl, { opacity: 0, scale: 1.06, duration: 0.45, ease: 'power2.inOut' }, 0)
-      .add(() => {
-        Aurum3D.switchStageModel(stageEl, piece.glb, piece.preset);
-        stageEl.setAttribute('aria-label', piece.label);
-        titleEl.innerHTML = `<span class="hero-line">${piece.html}</span>`;
+        tl
+          .to(titleEl, { y: -14, opacity: 0, duration: 0.38, ease: 'power2.in' }, 0)
+          .to(stageEl, { opacity: 0, scale: 1.06, duration: 0.45, ease: 'power2.inOut' }, 0)
+          .add(() => {
+            Aurum3D.switchStageModel(stageEl, piece.glb, piece.preset);
+            stageEl.setAttribute('aria-label', piece.label);
+            titleEl.innerHTML = `<span class="hero-line">${piece.html}</span>`;
 
-        const isLight = piece.theme === 'light';
-        heroEl.classList.toggle('hero--light', isLight);
-        if (navEl && !navEl.classList.contains('scrolled')) {
-          navEl.classList.toggle('light-nav', isLight);
-          navEl.classList.toggle('dark-nav', !isLight);
-        }
+            const isLight = piece.theme === 'light';
+            heroEl.classList.toggle('hero--light', isLight);
+            if (navEl && !navEl.classList.contains('scrolled')) {
+              navEl.classList.toggle('light-nav', isLight);
+              navEl.classList.toggle('dark-nav', !isLight);
+            }
 
-        gsap.set(stageEl, { scale: 1.09 });
-      })
-      .to(stageEl, { opacity: 1, scale: 1, duration: 1.35, ease: 'power3.out' })
-      .fromTo(
-        titleEl,
-        { y: 18, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.9, ease: 'power3.out' },
-        '<0.15'
-      );
+            gsap.set(stageEl, { scale: 1.09 });
+          })
+          .to(stageEl, { opacity: 1, scale: 1, duration: 1.2, ease: 'power3.out' })
+          .fromTo(
+            titleEl,
+            { y: 18, opacity: 0 },
+            { y: 0, opacity: 1, duration: 0.85, ease: 'power3.out' },
+            '<0.15'
+          );
+      });
   }
 
   function startAutoCycle() {
@@ -724,6 +823,7 @@ function initHeroAnim() {
     autoTimer = setInterval(() => {
       if (Aurum3D.isDraggingHero(stageEl)) return;
       const nextIdx = (activeIdx + 1) % pieces.length;
+      if (!Aurum3D.isModelReady(pieces[nextIdx].glb)) return;
       goToSlide(nextIdx);
     }, SLIDE_INTERVAL);
   }
