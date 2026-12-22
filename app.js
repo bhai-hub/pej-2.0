@@ -1,12 +1,399 @@
-/* ══════════════════════════════════════════════════════════════════
-   AURUM — HAUTE JOAILLERIE GSAP ANIMATION ENGINE
-   Choreography: Curtain Reveals · Magnetic CTAs · Parallax · Velvet Easing
-══════════════════════════════════════════════════════════════════ */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
+const { gsap, ScrollTrigger, ScrollToPlugin } = window;
 gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
 
+// ══════════════════════════════════════════════════════════════════
+// 1. SHARED SINGLE-CONTEXT 3D GLB SHOWCASE ENGINE
+//    - 1 WebGL context for the entire site (prevents context loss)
+//    - Shared GLB geometry/material/texture cache (loads each file once)
+//    - Viewport culling + adaptive DPR (smooth on low-end devices)
+// ══════════════════════════════════════════════════════════════════
+const Aurum3D = (function createAurum3DEngine() {
+  const isLowEnd =
+    (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ||
+    (navigator.deviceMemory && navigator.deviceMemory <= 4);
+  const MAX_DPR = isLowEnd ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.4);
+  const IDLE_FPS_MS = isLowEnd ? 32 : 16;
+
+  // Single offscreen WebGLRenderer shared across every .glb-stage
+  const glCanvas = document.createElement('canvas');
+  let glWidth = 640;
+  let glHeight = 480;
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas: glCanvas,
+    alpha: true,
+    antialias: !isLowEnd,
+    powerPreference: 'high-performance',
+  });
+  renderer.setPixelRatio(1);
+  renderer.setSize(glWidth, glHeight, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.38;
+  renderer.setClearColor(0x000000, 0);
+  renderer.setScissorTest(true);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTexture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+  const scene = new THREE.Scene();
+  scene.environment = envTexture;
+  if ('environmentIntensity' in scene) {
+    scene.environmentIntensity = 1.45;
+  }
+
+  // Luxury 3-point jewellery lighting rig (champagne key + cool diamond rim + bottom bounce)
+  const keyLight = new THREE.DirectionalLight(0xfff5e4, 2.3);
+  keyLight.position.set(2.8, 3.6, 4.2);
+  scene.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight(0xeef4ff, 1.35);
+  rimLight.position.set(-3.4, 2.2, 2.4);
+  scene.add(rimLight);
+
+  const fillLight = new THREE.DirectionalLight(0xffe6c7, 0.95);
+  fillLight.position.set(0.4, -3.2, 2.5);
+  scene.add(fillLight);
+
+  const modelRoot = new THREE.Group();
+  scene.add(modelRoot);
+
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
+
+  // Draco + GLTF loader with cached normalized template per URL
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath(
+    'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/'
+  );
+  const gltfLoader = new GLTFLoader();
+  gltfLoader.setDRACOLoader(dracoLoader);
+
+  const modelCache = new Map();
+
+  function loadModel(url) {
+    if (!modelCache.has(url)) {
+      const promise = new Promise((resolve, reject) => {
+        gltfLoader.load(
+          url,
+          (gltf) => {
+            const root = gltf.scene;
+            const box = new THREE.Box3().setFromObject(root);
+            const size = box.getSize(new THREE.Vector3());
+            const center = box.getCenter(new THREE.Vector3());
+            root.position.sub(center);
+
+            const maxDim = Math.max(size.x, size.y, size.z) || 1;
+            const wrapper = new THREE.Group();
+            root.scale.setScalar(2.0 / maxDim);
+            wrapper.add(root);
+            resolve(wrapper);
+          },
+          undefined,
+          reject
+        );
+      });
+      modelCache.set(url, promise);
+    }
+    return modelCache.get(url);
+  }
+
+  // Framing presets tailored to each model's geometry & section layout
+  const PRESETS = {
+    'hero-ring':     { camPos: [0, 0.14, 5.15], targetY: -0.14, rotX: 0.34, rotY: -0.68, mode: 'spin',  speed: 0.24, amp: 0 },
+    'hero-pendant':  { camPos: [0, 0.04, 5.10], targetY: -0.14, rotX: 0.08, rotY: 0.18,  mode: 'swing', speed: 0.48, amp: 0.42 },
+    'hero-earrings': { camPos: [0, 0.02, 5.05], targetY: -0.14, rotX: 0.05, rotY: -0.16, mode: 'swing', speed: 0.45, amp: 0.44 },
+
+    'card-pendant':   { camPos: [0, 0.02, 3.95], targetY: 0, rotX: 0.06, rotY: 0.15,  mode: 'swing', speed: 0.50, amp: 0.38 },
+    'card-bracelet':  { camPos: [0, 2.05, 3.30], targetY: 0, rotX: 0.0,  rotY: 0.24,  mode: 'swing', speed: 0.46, amp: 0.52 },
+    'card-earrings':  { camPos: [0, 0.02, 3.85], targetY: 0, rotX: 0.04, rotY: -0.12, mode: 'swing', speed: 0.48, amp: 0.38 },
+    'card-earrings2': { camPos: [0, 0.00, 3.95], targetY: 0, rotX: 0.04, rotY: 0.12,  mode: 'swing', speed: 0.52, amp: 0.40 },
+
+    'hj-ring':       { camPos: [0, 0.15, 3.65], targetY: 0, rotX: 0.42, rotY: -0.58, mode: 'spin',  speed: 0.20, amp: 0 },
+
+    'phil-earrings':  { camPos: [0, 0.02, 3.90], targetY: 0, rotX: 0.04, rotY: -0.12, mode: 'swing', speed: 0.42, amp: 0.34 },
+    'phil-bracelet':  { camPos: [0, 2.05, 3.35], targetY: 0, rotX: 0.0,  rotY: 0.22,  mode: 'swing', speed: 0.40, amp: 0.48 },
+    'phil-pendant':   { camPos: [0, 0.02, 3.95], targetY: 0, rotX: 0.06, rotY: 0.14,  mode: 'swing', speed: 0.42, amp: 0.34 },
+    'phil-earrings2': { camPos: [0, 0.00, 4.00], targetY: 0, rotX: 0.04, rotY: 0.12,  mode: 'swing', speed: 0.44, amp: 0.36 },
+
+    'fp-ring':       { camPos: [0, 0.16, 4.35], targetY: 0, rotX: 0.38, rotY: -0.72, mode: 'spin',  speed: 0.18, amp: 0, desktopOffsetX: -0.76 },
+
+    'lb-ring':       { camPos: [0, 0.15, 3.95], targetY: 0, rotX: 0.36, rotY: -0.55, mode: 'spin',  speed: 0.22, amp: 0 },
+    'lb-pendant':    { camPos: [0, 0.02, 4.00], targetY: 0, rotX: 0.06, rotY: 0.14,  mode: 'swing', speed: 0.45, amp: 0.34 },
+    'lb-bracelet':   { camPos: [0, 2.00, 3.35], targetY: 0, rotX: 0.0,  rotY: 0.20,  mode: 'swing', speed: 0.42, amp: 0.48 },
+    'lb-earrings':   { camPos: [0, 0.02, 3.95], targetY: 0, rotX: 0.04, rotY: -0.14, mode: 'swing', speed: 0.44, amp: 0.36 },
+    'lb-earrings2':  { camPos: [0, 0.00, 4.05], targetY: 0, rotX: 0.04, rotY: 0.14,  mode: 'swing', speed: 0.46, amp: 0.36 },
+  };
+
+  const stages = new Map();
+  const visibleStages = new Set();
+  let lastRenderTime = 0;
+
+  function ensureGlBufferSize(w, h) {
+    if (w <= glWidth && h <= glHeight) return;
+    glWidth = Math.max(glWidth, w);
+    glHeight = Math.max(glHeight, h);
+    renderer.setSize(glWidth, glHeight, false);
+  }
+
+  function syncStageCanvasSize(stage) {
+    const rect = stage.el.getBoundingClientRect();
+    const cssW = Math.max(1, Math.round(rect.width));
+    const cssH = Math.max(1, Math.round(rect.height));
+    const cap = stage.isHero ? MAX_DPR : Math.min(MAX_DPR, 1.25);
+    const pxW = Math.max(2, Math.round(cssW * cap));
+    const pxH = Math.max(2, Math.round(cssH * cap));
+    if (stage.canvas.width !== pxW || stage.canvas.height !== pxH) {
+      stage.canvas.width = pxW;
+      stage.canvas.height = pxH;
+    }
+    stage.pxW = pxW;
+    stage.pxH = pxH;
+  }
+
+  function attachStageMesh(stage, url, presetName) {
+    stage.url = url;
+    stage.preset = PRESETS[presetName] || PRESETS['card-pendant'];
+    stage.userYaw = 0;
+    stage.userPitch = 0;
+    stage.velYaw = 0;
+    stage.velPitch = 0;
+    stage.phase = Math.random() * Math.PI * 2;
+    stage.el.classList.add('is-loading');
+
+    const reqId = ++stage.reqId;
+    loadModel(url)
+      .then((template) => {
+        if (stage.reqId !== reqId) return;
+        stage.mesh = template.clone();
+        stage.el.classList.remove('is-loading');
+        stage.el.classList.add('is-ready');
+        stage.needsPaint = true;
+      })
+      .catch((err) => {
+        console.error('Failed to load GLB:', url, err);
+      });
+  }
+
+  function registerStage(el) {
+    const url = el.dataset.glb;
+    if (!url) return null;
+    const presetName = el.dataset.preset || 'card-pendant';
+
+    const canvas = document.createElement('canvas');
+    canvas.className = 'glb-canvas';
+    el.appendChild(canvas);
+
+    const ctx = canvas.getContext('2d');
+    const stage = {
+      el,
+      canvas,
+      ctx,
+      isHero: el.classList.contains('glb-stage--hero'),
+      mesh: null,
+      preset: PRESETS[presetName] || PRESETS['card-pendant'],
+      url,
+      reqId: 0,
+      pxW: 0,
+      pxH: 0,
+      hovered: false,
+      dragging: false,
+      lastX: 0,
+      lastY: 0,
+      userYaw: 0,
+      userPitch: 0,
+      velYaw: 0,
+      velPitch: 0,
+      phase: Math.random() * Math.PI * 2,
+      needsPaint: true,
+    };
+
+    // Interactive drag-to-rotate without blocking vertical scroll
+    el.addEventListener('mouseenter', () => { stage.hovered = true; });
+    el.addEventListener('mouseleave', () => { stage.hovered = false; });
+
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      stage.dragging = true;
+      stage.lastX = e.clientX;
+      stage.lastY = e.clientY;
+      stage.velYaw = 0;
+      stage.velPitch = 0;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!stage.dragging) return;
+      const dx = e.clientX - stage.lastX;
+      const dy = e.clientY - stage.lastY;
+      stage.lastX = e.clientX;
+      stage.lastY = e.clientY;
+      const deltaYaw = dx * 0.01;
+      const deltaPitch = dy * 0.008;
+      stage.userYaw += deltaYaw;
+      stage.userPitch = Math.max(-0.85, Math.min(0.85, stage.userPitch + deltaPitch));
+      stage.velYaw = deltaYaw;
+      stage.velPitch = deltaPitch;
+      stage.needsPaint = true;
+    });
+
+    const endDrag = () => { stage.dragging = false; };
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+
+    stages.set(el, stage);
+    syncStageCanvasSize(stage);
+    return stage;
+  }
+
+  // Lazy-load right before scrolling into view; render only when visible
+  const preloadObserver = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        const stage = stages.get(entry.target);
+        if (stage && !stage.mesh && stage.reqId === 0) {
+          attachStageMesh(stage, stage.url, stage.el.dataset.preset);
+        }
+        preloadObserver.unobserve(entry.target);
+      });
+    },
+    { rootMargin: '450px 0px' }
+  );
+
+  const visibleObserver = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        const stage = stages.get(entry.target);
+        if (!stage) return;
+        if (entry.isIntersecting) {
+          visibleStages.add(stage);
+          if (stage.reqId === 0) {
+            attachStageMesh(stage, stage.url, stage.el.dataset.preset);
+          }
+          stage.needsPaint = true;
+        } else {
+          visibleStages.delete(stage);
+        }
+      });
+    },
+    { threshold: 0.01 }
+  );
+
+  function renderStage(stage, elapsedSec) {
+    if (!stage.mesh) return;
+    syncStageCanvasSize(stage);
+    const { pxW, pxH, preset } = stage;
+    if (pxW < 2 || pxH < 2) return;
+
+    ensureGlBufferSize(pxW, pxH);
+
+    // Damped inertia from drag
+    if (!stage.dragging) {
+      stage.userYaw += stage.velYaw;
+      stage.userPitch = Math.max(-0.85, Math.min(0.85, stage.userPitch + stage.velPitch));
+      stage.velYaw *= 0.92;
+      stage.velPitch *= 0.92;
+    }
+
+    const idleRot =
+      preset.mode === 'spin'
+        ? elapsedSec * preset.speed
+        : Math.sin(elapsedSec * preset.speed + stage.phase) * preset.amp;
+
+    modelRoot.clear();
+    modelRoot.add(stage.mesh);
+
+    stage.mesh.rotation.x = preset.rotX + stage.userPitch;
+    stage.mesh.rotation.y = preset.rotY + idleRot + stage.userYaw;
+
+    const aspect = pxW / pxH;
+    camera.aspect = aspect;
+    // Slight adaptive pullback on narrow portrait viewports so full piece stays framed
+    const portraitBoost = aspect < 1 ? 1 + (1 - aspect) * 0.45 : 1;
+    const offsetX = window.innerWidth > 900 ? (preset.desktopOffsetX || 0) : 0;
+
+    camera.position.set(
+      preset.camPos[0] + offsetX,
+      preset.camPos[1] * portraitBoost,
+      preset.camPos[2] * portraitBoost
+    );
+    camera.lookAt(offsetX, preset.targetY || 0, 0);
+    camera.updateProjectionMatrix();
+
+    // Render into top-left aligned scissor region of shared WebGL buffer
+    renderer.setViewport(0, glHeight - pxH, pxW, pxH);
+    renderer.setScissor(0, glHeight - pxH, pxW, pxH);
+    renderer.clear(true, true, true);
+    renderer.render(scene, camera);
+
+    stage.ctx.clearRect(0, 0, pxW, pxH);
+    stage.ctx.drawImage(glCanvas, 0, 0, pxW, pxH, 0, 0, pxW, pxH);
+    stage.needsPaint = false;
+  }
+
+  function tick(now) {
+    requestAnimationFrame(tick);
+    if (document.hidden || visibleStages.size === 0) return;
+
+    const anyInteractive = Array.from(visibleStages).some(
+      (s) => s.dragging || s.hovered || s.needsPaint || Math.abs(s.velYaw) > 0.0005
+    );
+    if (!anyInteractive && now - lastRenderTime < IDLE_FPS_MS) return;
+    lastRenderTime = now;
+
+    const elapsedSec = now * 0.001;
+    visibleStages.forEach((stage) => renderStage(stage, elapsedSec));
+  }
+
+  function init() {
+    document.querySelectorAll('.glb-stage').forEach((el) => {
+      const stage = registerStage(el);
+      if (!stage) return;
+      if (stage.isHero) {
+        attachStageMesh(stage, stage.url, el.dataset.preset);
+        visibleStages.add(stage);
+      } else {
+        preloadObserver.observe(el);
+      }
+      visibleObserver.observe(el);
+    });
+
+    // Preload the 3 hero showcase GLBs right away
+    loadModel('assets/ring.glb');
+    loadModel('assets/pendant.glb');
+    loadModel('assets/earrings.glb');
+
+    window.addEventListener('resize', () => {
+      visibleStages.forEach((s) => { s.needsPaint = true; });
+    });
+
+    requestAnimationFrame(tick);
+  }
+
+  function switchStageModel(el, url, presetName) {
+    const stage = stages.get(el);
+    if (!stage) return;
+    el.dataset.glb = url;
+    el.dataset.preset = presetName;
+    attachStageMesh(stage, url, presetName);
+  }
+
+  function isDraggingHero(el) {
+    const stage = stages.get(el);
+    return Boolean(stage && stage.dragging);
+  }
+
+  return { init, switchStageModel, isDraggingHero, loadModel };
+})();
+
+Aurum3D.init();
+
 // ════════════════════════════════════
-// 1. HAIRLINE SCROLL PROGRESS
+// 2. HAIRLINE SCROLL PROGRESS
 // ════════════════════════════════════
 (function initScrollProgress() {
   const bar = document.getElementById('scrollProgress');
@@ -19,13 +406,73 @@ gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
       trigger: document.body,
       start: 'top top',
       end: 'bottom bottom',
-      scrub: 0.25
-    }
+      scrub: 0.25,
+    },
   });
 })();
 
 // ════════════════════════════════════
-// 2. CINEMATIC PRELOADER & OPENING
+// 3. NAVIGATION BAR (HEIGHT SHRINKS ON VERTICAL SCROLL)
+// ════════════════════════════════════
+(function bindNavScroll() {
+  const nav = document.getElementById('nav');
+  if (!nav) return;
+
+  const updateNavOnScroll = () => {
+    const scrolled = window.scrollY > 40;
+    if (scrolled) {
+      nav.classList.add('scrolled');
+      nav.classList.remove('dark-nav', 'light-nav');
+    } else {
+      nav.classList.remove('scrolled');
+      const hero = document.getElementById('hero');
+      const isLightHero = hero && hero.classList.contains('hero--light');
+      nav.classList.toggle('light-nav', Boolean(isLightHero));
+      nav.classList.toggle('dark-nav', !isLightHero);
+    }
+  };
+
+  window.addEventListener('scroll', updateNavOnScroll, { passive: true });
+  updateNavOnScroll();
+})();
+
+function initNavAnim() {
+  gsap.fromTo(
+    '.nav-left a, .nav-right a, .nav-logo a, .nav-search',
+    { opacity: 0, y: -10 },
+    {
+      opacity: 1,
+      y: 0,
+      duration: 0.9,
+      stagger: 0.06,
+      ease: 'power3.out',
+      clearProps: 'transform',
+    }
+  );
+
+  // Smooth velvet anchor scroll
+  document.querySelectorAll('a[href^="#"]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      const href = a.getAttribute('href');
+      if (href === '#') {
+        e.preventDefault();
+        gsap.to(window, { scrollTo: 0, duration: 1.4, ease: 'power4.inOut' });
+        return;
+      }
+      const target = document.querySelector(href);
+      if (!target) return;
+      e.preventDefault();
+      gsap.to(window, {
+        scrollTo: { y: target, offsetY: 60 },
+        duration: 1.5,
+        ease: 'power4.inOut',
+      });
+    });
+  });
+}
+
+// ════════════════════════════════════
+// 4. CINEMATIC PRELOADER & OPENING
 // ════════════════════════════════════
 (function initLoader() {
   const loader = document.getElementById('loader');
@@ -35,54 +482,53 @@ gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
     return;
   }
 
-  // Prepare hero image zoomed-in before reveal
-  gsap.set('.hero-img', { scale: 1.18 });
+  gsap.set('#heroGlbStage', { scale: 1.14 });
 
   const tl = gsap.timeline({
     onComplete: () => {
       loader.style.pointerEvents = 'none';
       loader.style.display = 'none';
-    }
+    },
   });
 
   tl
     .to('.loader-logo', {
       opacity: 1,
       letterSpacing: '0.62em',
-      duration: 1.3,
-      ease: 'power3.out'
+      duration: 1.1,
+      ease: 'power3.out',
     })
     .to('.loader-sub', {
       opacity: 1,
       y: 0,
-      duration: 0.9,
-      ease: 'power2.out'
-    }, '-=0.8')
+      duration: 0.8,
+      ease: 'power2.out',
+    }, '-=0.7')
     .to('.loader-line span', {
       width: '100%',
-      duration: 1.3,
-      ease: 'power3.inOut'
-    }, '-=0.7')
+      duration: 1.1,
+      ease: 'power3.inOut',
+    }, '-=0.6')
     .to('.loader-inner', {
       opacity: 0,
       y: -25,
-      duration: 0.7,
+      duration: 0.65,
       ease: 'power3.in',
-      delay: 0.25
+      delay: 0.2,
     })
     .to(loader, {
       clipPath: 'inset(0% 0% 100% 0%)',
-      duration: 1.25,
+      duration: 1.15,
       ease: 'power4.inOut',
       onStart: () => {
         initHeroAnim();
         initNavAnim();
-      }
-    }, '-=0.25');
+      },
+    }, '-=0.2');
 })();
 
 // ════════════════════════════════════
-// 3. CONTEXTUAL CUSTOM CURSOR
+// 5. CONTEXTUAL CUSTOM CURSOR
 // ════════════════════════════════════
 (function initCursor() {
   const ring = document.getElementById('cursorRing');
@@ -90,10 +536,12 @@ gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
   const text = document.getElementById('cursorText');
   if (!ring || !dot) return;
 
-  let mx = window.innerWidth / 2, my = window.innerHeight / 2;
-  let rx = mx, ry = my;
+  let mx = window.innerWidth / 2;
+  let my = window.innerHeight / 2;
+  let rx = mx;
+  let ry = my;
 
-  document.addEventListener('mousemove', e => {
+  document.addEventListener('mousemove', (e) => {
     mx = e.clientX;
     my = e.clientY;
     gsap.to(dot, { x: mx, y: my, duration: 0.08, ease: 'none' });
@@ -105,16 +553,14 @@ gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
     gsap.set(ring, { x: rx, y: ry });
   });
 
-  // Standard interactive hover
-  document.querySelectorAll('a, button, input, select, textarea, .press-item').forEach(el => {
+  document.querySelectorAll('a, button, .press-item').forEach((el) => {
     el.addEventListener('mouseenter', () => ring.classList.add('hovering'));
     el.addEventListener('mouseleave', () => ring.classList.remove('hovering'));
   });
 
-  // Contextual "VIEW" label on jewellery photography cards
-  document.querySelectorAll('.col-card__visual, .lb-item, .hj-img-frame').forEach(el => {
+  document.querySelectorAll('.col-card__visual, .lb-item, .hj-img-frame').forEach((el) => {
     el.addEventListener('mouseenter', () => {
-      if (text) text.textContent = 'VIEW';
+      if (text) text.textContent = '3D · DRAG';
       ring.classList.add('has-text');
       dot.classList.add('hidden');
     });
@@ -126,11 +572,11 @@ gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
 })();
 
 // ════════════════════════════════════
-// 4. MAGNETIC BUTTON INTERACTION
+// 6. MAGNETIC BUTTON INTERACTION
 // ════════════════════════════════════
 (function initMagneticButtons() {
-  document.querySelectorAll('.cta-primary').forEach(btn => {
-    btn.addEventListener('mousemove', e => {
+  document.querySelectorAll('.cta-primary').forEach((btn) => {
+    btn.addEventListener('mousemove', (e) => {
       const rect = btn.getBoundingClientRect();
       const relX = (e.clientX - rect.left - rect.width / 2) * 0.25;
       const relY = (e.clientY - rect.top  - rect.height / 2) * 0.28;
@@ -144,95 +590,43 @@ gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
 })();
 
 // ════════════════════════════════════
-// 5. NAVIGATION BAR
-// ════════════════════════════════════
-function initNavAnim() {
-  const nav = document.getElementById('nav');
-
-  gsap.to('.nav-left a, .nav-right a, .nav-logo a, .nav-search', {
-    opacity: 1,
-    y: 0,
-    duration: 1.2,
-    stagger: 0.08,
-    ease: 'power3.out',
-    delay: 0.2
-  });
-
-  ScrollTrigger.create({
-    start: 100,
-    onEnter: () => {
-      nav.classList.add('scrolled');
-      nav.classList.remove('dark-nav', 'light-nav');
-    },
-    onLeaveBack: () => {
-      nav.classList.remove('scrolled');
-      const hero = document.getElementById('hero');
-      const isLightHero = hero && hero.classList.contains('hero--light');
-      nav.classList.add(isLightHero ? 'light-nav' : 'dark-nav');
-    }
-  });
-
-  // Smooth velvet anchor scroll
-  document.querySelectorAll('a[href^="#"]').forEach(a => {
-    a.addEventListener('click', e => {
-      const href = a.getAttribute('href');
-      if (href === '#') {
-        e.preventDefault();
-        gsap.to(window, { scrollTo: 0, duration: 1.5, ease: 'power4.inOut' });
-        return;
-      }
-      const target = document.querySelector(href);
-      if (!target) return;
-      e.preventDefault();
-      gsap.to(window, {
-        scrollTo: { y: target, offsetY: 75 },
-        duration: 1.6,
-        ease: 'power4.inOut'
-      });
-    });
-  });
-}
-
-// ════════════════════════════════════
-// 6. HERO — ROLLS-ROYCE MINIMALIST REVEAL
+// 7. HERO — 3D REVEAL & AUTO SHOWCASE
 // ════════════════════════════════════
 function initHeroAnim() {
   const tl = gsap.timeline({ delay: 0.1 });
 
-  // Regal slow zoom-out settle on the full-viewport physical jewel
   tl
-    .fromTo('.hero-img',
-      { scale: 1.14 },
-      { scale: 1, duration: 2.8, ease: 'power3.out' },
+    .fromTo('#heroGlbStage',
+      { scale: 1.12 },
+      { scale: 1, duration: 2.4, ease: 'power3.out' },
       0
     )
     .fromTo('.hero-title .hero-line',
       { yPercent: 110, opacity: 0 },
-      { yPercent: 0, opacity: 1, duration: 1.35, ease: 'power4.out' },
-      0.35
+      { yPercent: 0, opacity: 1, duration: 1.3, ease: 'power4.out' },
+      0.3
     )
     .fromTo('.rr-pill',
       { y: 18, opacity: 0 },
-      { y: 0, opacity: 1, duration: 1.0, ease: 'power3.out' },
-      0.75
+      { y: 0, opacity: 1, duration: 0.95, ease: 'power3.out' },
+      0.7
     )
     .fromTo('.hero-indices',
       { opacity: 0, y: 10 },
-      { opacity: 1, y: 0, duration: 0.9, ease: 'power3.out' },
-      0.95
+      { opacity: 1, y: 0, duration: 0.85, ease: 'power3.out' },
+      0.9
     );
 
-  // Subtle scrubbed depth parallax on scroll
-  gsap.to('.hero-img', {
-    yPercent: 12,
-    scale: 1.05,
+  gsap.to('#heroGlbStage', {
+    yPercent: 10,
+    scale: 1.04,
     ease: 'none',
     scrollTrigger: {
       trigger: '.hero',
       start: 'top top',
       end: 'bottom top',
-      scrub: 1.5
-    }
+      scrub: 1.4,
+    },
   });
 
   gsap.to('.hero-minimal', {
@@ -243,49 +637,48 @@ function initHeroAnim() {
       trigger: '.hero',
       start: '35% top',
       end: 'bottom top',
-      scrub: 1.2
-    }
+      scrub: 1.2,
+    },
   });
 }
 
-// ── Automatic Rolls-Royce Cinematic Showcase (01 → 02 → 03) ──
 (function initHeroAutoShowcase() {
   const pieces = [
     {
       html: `L'Étoile <em class="hero-italic">Solitaire</em>`,
-      img: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=1920&q=95&fit=crop&crop=center',
-      alt: "L'Étoile Solitaire Diamond Ring",
-      theme: 'dark' // Matches matte obsidian velvet box
+      glb: 'assets/ring.glb',
+      preset: 'hero-ring',
+      label: "L'Étoile Solitaire 3D Jewellery Model",
+      theme: 'dark',
     },
     {
       html: `Lumière <em class="hero-italic">Éternelle</em>`,
-      img: 'https://images.unsplash.com/photo-1599643477877-530eb83abc8e?w=1920&q=95&fit=crop&crop=center',
-      alt: 'Lumière Éternelle Faceted Emerald Pendant',
-      theme: 'dark' // Matches dark champagne bokeh backdrop
+      glb: 'assets/pendant.glb',
+      preset: 'hero-pendant',
+      label: 'Lumière Éternelle 3D Pendant Model',
+      theme: 'dark',
     },
     {
-      html: `Halo <em class="hero-italic">Diamant</em>`,
-      img: 'https://images.unsplash.com/photo-1598560917505-59a3ad559071?w=1920&q=95&fit=crop&crop=center',
-      alt: 'Halo Diamant Cushion Platinum Pendant',
-      theme: 'light' // Matches luminous pearl studio backdrop
-    }
+      html: `Éclat <em class="hero-italic">Dual</em>`,
+      glb: 'assets/earrings.glb',
+      preset: 'hero-earrings',
+      label: 'Éclat Dual 3D Earrings Model',
+      theme: 'light',
+    },
   ];
-
-  // Preload all 3 hero photographs for instantaneous transitions
-  pieces.forEach(p => { const i = new Image(); i.src = p.img; });
 
   const heroEl  = document.getElementById('hero');
   const navEl   = document.getElementById('nav');
   const buttons = document.querySelectorAll('.idx-btn');
   const titleEl = document.getElementById('heroTitle');
-  const imgEl   = document.getElementById('heroProductImg');
+  const stageEl = document.getElementById('heroGlbStage');
 
-  if (!buttons.length || !imgEl || !titleEl || !heroEl) return;
+  if (!buttons.length || !stageEl || !titleEl || !heroEl) return;
 
   let activeIdx   = 0;
   let isSwitching = false;
   let autoTimer   = null;
-  const SLIDE_INTERVAL = 4500; // 4.5s serene luxury cadence
+  const SLIDE_INTERVAL = 5200;
 
   function goToSlide(idx) {
     if (idx === activeIdx || isSwitching) return;
@@ -297,18 +690,17 @@ function initHeroAnim() {
     buttons.forEach((b, i) => b.classList.toggle('active', i === idx));
 
     const tl = gsap.timeline({
-      onComplete: () => { isSwitching = false; }
+      onComplete: () => { isSwitching = false; },
     });
 
     tl
-      .to(titleEl, { y: -14, opacity: 0, duration: 0.4, ease: 'power2.in' }, 0)
-      .to(imgEl, { opacity: 0, scale: 1.07, duration: 0.55, ease: 'power2.inOut' }, 0)
+      .to(titleEl, { y: -14, opacity: 0, duration: 0.38, ease: 'power2.in' }, 0)
+      .to(stageEl, { opacity: 0, scale: 1.06, duration: 0.45, ease: 'power2.inOut' }, 0)
       .add(() => {
-        imgEl.src = piece.img;
-        imgEl.alt = piece.alt;
+        Aurum3D.switchStageModel(stageEl, piece.glb, piece.preset);
+        stageEl.setAttribute('aria-label', piece.label);
         titleEl.innerHTML = `<span class="hero-line">${piece.html}</span>`;
 
-        // Adapt Hero & Nav theme seamlessly to match the active image's backdrop
         const isLight = piece.theme === 'light';
         heroEl.classList.toggle('hero--light', isLight);
         if (navEl && !navEl.classList.contains('scrolled')) {
@@ -316,26 +708,27 @@ function initHeroAnim() {
           navEl.classList.toggle('dark-nav', !isLight);
         }
 
-        gsap.set(imgEl, { scale: 1.12 });
+        gsap.set(stageEl, { scale: 1.09 });
       })
-      .to(imgEl, { opacity: 1, scale: 1, duration: 1.6, ease: 'power3.out' })
-      .fromTo(titleEl,
+      .to(stageEl, { opacity: 1, scale: 1, duration: 1.35, ease: 'power3.out' })
+      .fromTo(
+        titleEl,
         { y: 18, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.95, ease: 'power3.out' },
-        '<0.2'
+        { y: 0, opacity: 1, duration: 0.9, ease: 'power3.out' },
+        '<0.15'
       );
   }
 
   function startAutoCycle() {
     clearInterval(autoTimer);
     autoTimer = setInterval(() => {
+      if (Aurum3D.isDraggingHero(stageEl)) return;
       const nextIdx = (activeIdx + 1) % pieces.length;
       goToSlide(nextIdx);
     }, SLIDE_INTERVAL);
   }
 
-  // Optional click override (resets auto timer seamlessly)
-  buttons.forEach(btn => {
+  buttons.forEach((btn) => {
     btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.index, 10);
       goToSlide(idx);
@@ -343,74 +736,58 @@ function initHeroAnim() {
     });
   });
 
-  // Launch automatic 01 → 02 → 03 cycle right after preloader opens
   setTimeout(startAutoCycle, 3400);
 })();
 
 // ════════════════════════════════════
-// 7. COLLECTIONS — CURTAIN REVEALS & IMAGE ROLLOVER
+// 8. COLLECTIONS — CURTAIN REVEALS
 // ════════════════════════════════════
 (function initCollections() {
-  document.querySelectorAll('.col-card').forEach(card => {
-    const visual     = card.querySelector('.col-card__visual');
-    const primaryImg = card.querySelector('.col-img--primary');
-    const hoverImg   = card.querySelector('.col-img--hover');
-    const info       = card.querySelector('.col-card__info');
+  document.querySelectorAll('.col-card').forEach((card) => {
+    const visual   = card.querySelector('.col-card__visual');
+    const stage    = card.querySelector('.glb-stage');
+    const info     = card.querySelector('.col-card__info');
 
     const tl = gsap.timeline({
       scrollTrigger: {
         trigger: card,
-        start: 'top 84%',
-        once: true
-      }
+        start: 'top 86%',
+        once: true,
+      },
     });
 
-    // Curtain reveal on image wrapper
-    tl.fromTo(visual,
+    tl.fromTo(
+      visual,
       { clipPath: 'inset(14% 0% 0% 0%)', opacity: 0 },
-      { clipPath: 'inset(0% 0% 0% 0%)', opacity: 1, duration: 1.3, ease: 'power4.out' },
+      { clipPath: 'inset(0% 0% 0% 0%)', opacity: 1, duration: 1.2, ease: 'power4.out' },
       0
-    )
-    .fromTo(primaryImg,
-      { scale: 1.15 },
-      { scale: 1, duration: 1.5, ease: 'power3.out' },
-      0
-    )
-    .from(info.children,
-      { y: 22, opacity: 0, stagger: 0.08, duration: 0.9, ease: 'power3.out' },
-      0.35
     );
 
-    // Silky GSAP Image Rollover on hover
-    card.addEventListener('mouseenter', () => {
-      gsap.to(primaryImg, { opacity: 0, scale: 1.06, duration: 0.75, ease: 'power3.out' });
-      if (hoverImg) {
-        gsap.to(hoverImg, { opacity: 1, scale: 1, duration: 0.85, ease: 'power3.out' });
-      }
-    });
+    if (stage) {
+      tl.fromTo(
+        stage,
+        { scale: 1.12 },
+        { scale: 1, duration: 1.4, ease: 'power3.out' },
+        0
+      );
+    }
 
-    card.addEventListener('mousemove', e => {
-      const r = card.getBoundingClientRect();
-      const dx = ((e.clientX - r.left) / r.width  - 0.5) * -12;
-      const dy = ((e.clientY - r.top)  / r.height - 0.5) * -9;
-      gsap.to([primaryImg, hoverImg], { x: dx, y: dy, duration: 0.7, ease: 'power2.out' });
-    });
-
-    card.addEventListener('mouseleave', () => {
-      gsap.to(primaryImg, { opacity: 1, scale: 1, x: 0, y: 0, duration: 0.85, ease: 'power3.out' });
-      if (hoverImg) {
-        gsap.to(hoverImg, { opacity: 0, scale: 1.09, x: 0, y: 0, duration: 0.75, ease: 'power3.out' });
-      }
-    });
+    if (info) {
+      tl.from(
+        info.children,
+        { y: 20, opacity: 0, stagger: 0.07, duration: 0.85, ease: 'power3.out' },
+        0.3
+      );
+    }
   });
 })();
 
 // ════════════════════════════════════
-// 8. HAUTE JOAILLERIE (CURTAIN + COUNTERS)
+// 9. HAUTE JOAILLERIE (CURTAIN + COUNTERS)
 // ════════════════════════════════════
 (function initHighJewellery() {
   const tl = gsap.timeline({
-    scrollTrigger: { trigger: '.high-jewellery', start: 'top 72%', once: true }
+    scrollTrigger: { trigger: '.high-jewellery', start: 'top 74%', once: true },
   });
 
   tl
@@ -419,34 +796,20 @@ function initHeroAnim() {
     .from('.hj-body',                  { y: 30, opacity: 0, duration: 1.0, ease: 'power3.out' }, '-=0.7')
     .from('.hj-stat',                  { y: 24, opacity: 0, stagger: 0.16, duration: 0.9, ease: 'power3.out' }, '-=0.6')
     .from('.hj-text .cta-primary',     { y: 20, opacity: 0, duration: 0.8, ease: 'power3.out' }, '-=0.4')
-    .fromTo('.hj-img-frame',
+    .fromTo(
+      '.hj-img-frame',
       { clipPath: 'inset(100% 0% 0% 0%)', opacity: 0 },
-      { clipPath: 'inset(0% 0% 0% 0%)', opacity: 1, duration: 1.5, ease: 'power4.out' },
+      { clipPath: 'inset(0% 0% 0% 0%)', opacity: 1, duration: 1.4, ease: 'power4.out' },
       0.15
     )
-    .fromTo('.hj-img',
-      { scale: 1.2 },
-      { scale: 1, duration: 1.8, ease: 'power3.out' },
+    .fromTo(
+      '.hj-img',
+      { scale: 1.16 },
+      { scale: 1, duration: 1.6, ease: 'power3.out' },
       0.15
     );
 
-  // Subtle inner zoom parallax (all 4 edges stay 100% flush full-bleed)
-  gsap.fromTo('.hj-img',
-    { scale: 1.12 },
-    {
-      scale: 1,
-      ease: 'none',
-      scrollTrigger: {
-        trigger: '.high-jewellery',
-        start: 'top bottom',
-        end: 'bottom top',
-        scrub: 1.5
-      }
-    }
-  );
-
-  // Smooth Number Count-Up (clean suffix without duplicate comma)
-  document.querySelectorAll('.hj-num').forEach(el => {
+  document.querySelectorAll('.hj-num').forEach((el) => {
     const rawText = el.textContent.trim();
     const numStr  = rawText.replace(/[^0-9]/g, '');
     const suffix  = rawText.replace(/[0-9,]/g, '');
@@ -461,94 +824,96 @@ function initHeroAnim() {
       onEnter: () => {
         gsap.to(proxy, {
           val: target,
-          duration: 2.4,
+          duration: 2.3,
           ease: 'power3.out',
           onUpdate() {
             el.textContent = Math.round(proxy.val).toLocaleString() + suffix;
-          }
+          },
         });
-      }
+      },
     });
   });
 })();
 
 // ════════════════════════════════════
-// 9. PHILOSOPHY — STAGGERED CURTAIN REVEALS
+// 10. PHILOSOPHY — STAGGERED CURTAIN REVEALS
 // ════════════════════════════════════
 (function initPhilosophy() {
   document.querySelectorAll('.phil-card').forEach((card, idx) => {
     const imgWrap = card.querySelector('.phil-img-wrap');
-    const img     = imgWrap ? imgWrap.querySelector('img') : null;
+    const stage   = imgWrap ? imgWrap.querySelector('.glb-stage') : null;
 
     const tl = gsap.timeline({
       scrollTrigger: {
         trigger: '.philosophy-grid',
-        start: 'top 80%',
-        once: true
+        start: 'top 82%',
+        once: true,
       },
-      delay: idx * 0.14
+      delay: idx * 0.12,
     });
 
-    tl.from(card, { y: 48, opacity: 0, duration: 1.1, ease: 'power3.out' }, 0);
+    tl.from(card, { y: 44, opacity: 0, duration: 1.05, ease: 'power3.out' }, 0);
     if (imgWrap) {
-      tl.fromTo(imgWrap,
-        { clipPath: 'inset(20% 0% 0% 0%)' },
-        { clipPath: 'inset(0% 0% 0% 0%)', duration: 1.2, ease: 'power4.out' },
+      tl.fromTo(
+        imgWrap,
+        { clipPath: 'inset(18% 0% 0% 0%)' },
+        { clipPath: 'inset(0% 0% 0% 0%)', duration: 1.1, ease: 'power4.out' },
         0.1
       );
     }
-    if (img) {
-      tl.fromTo(img, { scale: 1.18 }, { scale: 1, duration: 1.5, ease: 'power3.out' }, 0.1);
+    if (stage) {
+      tl.fromTo(stage, { scale: 1.14 }, { scale: 1, duration: 1.35, ease: 'power3.out' }, 0.1);
     }
   });
 })();
 
 // ════════════════════════════════════
-// 10. FEATURED PIECE ("LA MAGNIFIQUE")
+// 11. FEATURED PIECE ("LA MAGNIFIQUE")
 // ════════════════════════════════════
 (function initFeaturedPiece() {
-  gsap.fromTo('.fp-bg-photo',
-    { yPercent: -10, scale: 1.12 },
+  gsap.fromTo(
+    '.fp-bg-photo',
+    { yPercent: -6, scale: 1.08 },
     {
-      yPercent: 12,
-      scale: 1.02,
+      yPercent: 6,
+      scale: 1,
       ease: 'none',
       scrollTrigger: {
         trigger: '.featured-piece',
         start: 'top bottom',
         end: 'bottom top',
-        scrub: 1.6
-      }
+        scrub: 1.6,
+      },
     }
   );
 
   const tl = gsap.timeline({
-    scrollTrigger: { trigger: '.featured-piece', start: 'top 68%', once: true }
+    scrollTrigger: { trigger: '.featured-piece', start: 'top 80%', once: true },
   });
 
   tl
-    .from('.fp-label',                { y: 20, opacity: 0, duration: 0.9, ease: 'power3.out' })
-    .from('.fp-title',                { y: 60, opacity: 0, duration: 1.4, ease: 'power4.out' }, '-=0.5')
-    .from('.fp-body',                 { y: 30, opacity: 0, duration: 1.0, ease: 'power3.out' }, '-=0.7')
-    .from('.fp-price',                { y: 20, opacity: 0, duration: 0.8, ease: 'power3.out' }, '-=0.5')
-    .from('.fp-content .cta-primary', { y: 20, opacity: 0, duration: 0.8, ease: 'power3.out' }, '-=0.4');
+    .from('.fp-label',                { y: 18, opacity: 0, duration: 0.6, ease: 'power3.out' })
+    .from('.fp-title',                { y: 40, opacity: 0, duration: 0.85, ease: 'power4.out' }, '-=0.4')
+    .from('.fp-body',                 { y: 20, opacity: 0, duration: 0.65, ease: 'power3.out' }, '-=0.5')
+    .from('.fp-price',                { y: 16, opacity: 0, duration: 0.55, ease: 'power3.out' }, '-=0.4')
+    .from('.fp-content .cta-primary', { y: 16, opacity: 0, duration: 0.55, ease: 'power3.out' }, '-=0.35');
 })();
 
 // ════════════════════════════════════
-// 11. LOOKBOOK — HORIZONTAL GALLERY DRIFT
+// 12. LOOKBOOK — HORIZONTAL GALLERY DRIFT
 // ════════════════════════════════════
 (function initLookbook() {
   gsap.from('.lb-item', {
     opacity: 0,
     y: 35,
-    duration: 1.2,
-    stagger: 0.12,
+    duration: 1.1,
+    stagger: 0.1,
     ease: 'power3.out',
-    scrollTrigger: { trigger: '.lookbook', start: 'top 86%', once: true }
+    scrollTrigger: { trigger: '.lookbook', start: 'top 86%', once: true },
   });
 
-  // Gentle scrubbed horizontal museum glide
-  gsap.fromTo('.lookbook-track',
+  gsap.fromTo(
+    '.lookbook-track',
     { xPercent: -3 },
     {
       xPercent: 3,
@@ -557,50 +922,24 @@ function initHeroAnim() {
         trigger: '.lookbook',
         start: 'top bottom',
         end: 'bottom top',
-        scrub: 1.8
-      }
+        scrub: 1.8,
+      },
     }
   );
 })();
 
 // ════════════════════════════════════
-// 12. PRESS & CONTACT & FOOTER
+// 13. PRESS & FOOTER
 // ════════════════════════════════════
-(function initPressAndContact() {
+(function initPressAndFooter() {
   gsap.from('.press-item, .press-sep', {
     y: 26,
     opacity: 0,
     duration: 0.9,
     stagger: 0.08,
     ease: 'power3.out',
-    scrollTrigger: { trigger: '.press-section', start: 'top 85%', once: true }
+    scrollTrigger: { trigger: '.press-section', start: 'top 86%', once: true },
   });
-
-  const tl = gsap.timeline({
-    scrollTrigger: { trigger: '.contact-section', start: 'top 75%', once: true }
-  });
-
-  tl
-    .from('.contact-inner .section-eyebrow', { y: 24, opacity: 0, duration: 0.8, ease: 'power3.out' })
-    .from('.contact-inner .section-title',   { y: 42, opacity: 0, duration: 1.1, ease: 'power4.out' }, '-=0.4')
-    .from('.contact-body',                   { y: 25, opacity: 0, duration: 0.9, ease: 'power3.out' }, '-=0.6')
-    .from('.form-field',                     { y: 22, opacity: 0, stagger: 0.09, duration: 0.75, ease: 'power3.out' }, '-=0.5')
-    .from('.form-submit',                    { y: 18, opacity: 0, duration: 0.65, ease: 'power3.out' }, '-=0.3');
-
-  const form = document.getElementById('contactForm');
-  if (form) {
-    form.addEventListener('submit', e => {
-      e.preventDefault();
-      const btn = form.querySelector('.form-submit');
-      const orig = btn.textContent;
-      btn.textContent = 'Received — We\'ll be in touch';
-      gsap.to(btn, { background: 'var(--c-light)', borderColor: 'var(--c-light)', color: 'var(--c-dark)', duration: 0.45 });
-      setTimeout(() => {
-        btn.textContent = orig;
-        gsap.to(btn, { background: 'var(--c-gold)', borderColor: 'var(--c-gold)', color: 'var(--c-dark)', duration: 0.55 });
-      }, 4000);
-    });
-  }
 
   gsap.from('.footer-brand, .fn-col', {
     y: 32,
@@ -608,20 +947,20 @@ function initHeroAnim() {
     duration: 1.0,
     stagger: 0.12,
     ease: 'power3.out',
-    scrollTrigger: { trigger: '.footer', start: 'top 90%', once: true }
+    scrollTrigger: { trigger: '.footer', start: 'top 90%', once: true },
   });
 })();
 
 // ════════════════════════════════════
-// 13. GLOBAL SECTION HEADERS
+// 14. GLOBAL SECTION HEADERS
 // ════════════════════════════════════
 (function initGlobalHeaders() {
-  document.querySelectorAll('.collections-header, .phil-header').forEach(header => {
+  document.querySelectorAll('.collections-header, .phil-header').forEach((header) => {
     const eyebrow = header.querySelector('.section-eyebrow');
     const title   = header.querySelector('.section-title');
 
     const tl = gsap.timeline({
-      scrollTrigger: { trigger: header, start: 'top 85%', once: true }
+      scrollTrigger: { trigger: header, start: 'top 85%', once: true },
     });
 
     if (eyebrow) {

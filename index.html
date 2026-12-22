@@ -8,6 +8,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Italiana&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400;1,500;1,600&family=Tenor+Sans&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="style.css"/>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
 
@@ -51,22 +59,20 @@
   </nav>
 
   <!-- ══════════════════════════
-       HERO — ROLLS-ROYCE MINIMALIST PRODUCT STAGE
+       HERO — 3D INTERACTIVE SHOWCASE STAGE
   ══════════════════════════ -->
   <section class="hero" id="hero">
-    <!-- Full-viewport unobstructed physical jewellery photography -->
     <div class="hero-media">
-      <img
-        id="heroProductImg"
-        src="https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=1920&q=95&fit=crop&crop=center"
-        alt="L'Étoile Solitaire Diamond Ring"
-        class="hero-img"
-      />
+      <div
+        id="heroGlbStage"
+        class="glb-stage glb-stage--hero hero-img"
+        data-glb="assets/ring.glb"
+        data-preset="hero-ring"
+        aria-label="L'Étoile Solitaire 3D Jewellery Model"
+      ></div>
     </div>
-    <!-- Subtle top/bottom edge-only vignette (center jewel stays 100% untouched) -->
     <div class="hero-edge-vignette"></div>
 
-    <!-- Minimum Text Exposure: Only Piece Name + Single Discover Pill -->
     <div class="hero-minimal">
       <h1 class="hero-title" id="heroTitle">
         <span class="hero-line">L'Étoile <em class="hero-italic">Solitaire</em></span>
@@ -77,7 +83,6 @@
       </a>
     </div>
 
-    <!-- Discreet numeric switcher (bottom-right) -->
     <div class="hero-indices" role="tablist" aria-label="Featured Pieces">
       <button class="idx-btn active" data-index="0" aria-label="Piece 01">01</button>
       <button class="idx-btn" data-index="1" aria-label="Piece 02">02</button>
@@ -86,7 +91,7 @@
   </section>
 
   <!-- ══════════════════════════
-       COLLECTIONS
+       COLLECTIONS (4 NON-RING 3D MODELS)
   ══════════════════════════ -->
   <section class="collections" id="collections">
     <div class="collections-header">
@@ -96,29 +101,24 @@
 
     <div class="collections-grid">
 
-      <!-- 01 · Necklace -->
+      <!-- 01 · Pendant -->
       <article class="col-card">
         <div class="col-card__visual">
           <span class="col-card__index">01</span>
-          <img
-            src="https://images.unsplash.com/photo-1599643477877-530eb83abc8e?w=1200&q=90&fit=crop&crop=center"
-            alt="Lumière Éternelle Emerald Pendant"
-            class="col-img col-img--primary"
-          />
-          <img
-            src="https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=1200&q=90&fit=crop&crop=center"
-            alt="Lumière Éternelle Alternate View"
-            class="col-img col-img--hover"
-            aria-hidden="true"
-          />
+          <div
+            class="glb-stage glb-stage--card col-img col-img--primary"
+            data-glb="assets/pendant.glb"
+            data-preset="card-pendant"
+            aria-label="Lumière Éternelle 3D Pendant"
+          ></div>
         </div>
         <div class="col-card__info">
           <div class="col-card__meta">
-            <span class="col-card__cat">Necklaces</span>
-            <span class="col-card__material">18K Solid Gold</span>
+            <span class="col-card__cat">Pendants</span>
+            <span class="col-card__material">18K Gold · Sapphires</span>
           </div>
           <h3 class="col-card__title">Lumière Éternelle</h3>
-          <p class="col-card__desc">Faceted deep emerald pendant suspended on hand-forged 18k gold links.</p>
+          <p class="col-card__desc">Sculptural 18k gold medallion set with luminous brilliant-cut diamonds and deep sapphires.</p>
           <div class="col-card__footer">
             <span class="col-card__price">€ 24,500</span>
             <a href="#contact" class="col-card__link">Discover <span>→</span></a>
@@ -126,29 +126,24 @@
         </div>
       </article>
 
-      <!-- 02 · Ring -->
+      <!-- 02 · Bracelet -->
       <article class="col-card">
         <div class="col-card__visual">
           <span class="col-card__index">02</span>
-          <img
-            src="https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=1200&q=90&fit=crop&crop=center"
-            alt="L'Étoile Solitaire Diamond Ring"
-            class="col-img col-img--primary"
-          />
-          <img
-            src="https://images.unsplash.com/photo-1603561591411-07134e71a2a9?w=1200&q=90&fit=crop&crop=center"
-            alt="L'Étoile Solitaire Alternate View"
-            class="col-img col-img--hover"
-            aria-hidden="true"
-          />
+          <div
+            class="glb-stage glb-stage--card col-img col-img--primary"
+            data-glb="assets/bracelet.glb"
+            data-preset="card-bracelet"
+            aria-label="Lien Céleste 3D Bracelet"
+          ></div>
         </div>
         <div class="col-card__info">
           <div class="col-card__meta">
-            <span class="col-card__cat">Rings</span>
-            <span class="col-card__material">18K Gold & Platinum</span>
+            <span class="col-card__cat">Bracelets</span>
+            <span class="col-card__material">18K Gold · Woven Cuff</span>
           </div>
-          <h3 class="col-card__title">L'Étoile Solitaire</h3>
-          <p class="col-card__desc">Brilliant-cut diamond framed by a luminous hand-set micro-pavé halo.</p>
+          <h3 class="col-card__title">Lien Céleste</h3>
+          <p class="col-card__desc">Open sculpted gold cuff united by a hand-woven wire bridge and pavé sapphire wings.</p>
           <div class="col-card__footer">
             <span class="col-card__price">€ 18,900</span>
             <a href="#contact" class="col-card__link">Discover <span>→</span></a>
@@ -156,29 +151,24 @@
         </div>
       </article>
 
-      <!-- 03 · Pendant -->
+      <!-- 03 · Earrings -->
       <article class="col-card">
         <div class="col-card__visual">
           <span class="col-card__index">03</span>
-          <img
-            src="https://images.unsplash.com/photo-1598560917505-59a3ad559071?w=1200&q=90&fit=crop&crop=center"
-            alt="Halo Diamant Platinum Pendant"
-            class="col-img col-img--primary"
-          />
-          <img
-            src="https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=1200&q=90&fit=crop&crop=center"
-            alt="Halo Diamant Alternate View"
-            class="col-img col-img--hover"
-            aria-hidden="true"
-          />
+          <div
+            class="glb-stage glb-stage--card col-img col-img--primary"
+            data-glb="assets/earrings.glb"
+            data-preset="card-earrings"
+            aria-label="Éclat Dual 3D Earrings"
+          ></div>
         </div>
         <div class="col-card__info">
           <div class="col-card__meta">
-            <span class="col-card__cat">Pendants</span>
-            <span class="col-card__material">Platinum 950</span>
+            <span class="col-card__cat">Earrings</span>
+            <span class="col-card__material">18K Gold · Asymmetric</span>
           </div>
-          <h3 class="col-card__title">Halo Diamant</h3>
-          <p class="col-card__desc">Cushion diamond pendant framed by 18 brilliant-cut stones on a box chain.</p>
+          <h3 class="col-card__title">Éclat Dual</h3>
+          <p class="col-card__desc">Fluid gold ribbon drops pairing radiant white diamonds with royal blue sapphires.</p>
           <div class="col-card__footer">
             <span class="col-card__price">€ 32,000</span>
             <a href="#contact" class="col-card__link">Discover <span>→</span></a>
@@ -186,29 +176,24 @@
         </div>
       </article>
 
-      <!-- 04 · Earrings -->
+      <!-- 04 · Drop Earrings -->
       <article class="col-card">
         <div class="col-card__visual">
           <span class="col-card__index">04</span>
-          <img
-            src="https://images.unsplash.com/photo-1617038260897-41a1f14a8ca0?w=1200&q=90&fit=crop&crop=center"
-            alt="Soleil Torsadé Sculptural 18K Gold Hoops"
-            class="col-img col-img--primary"
-          />
-          <img
-            src="https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=1200&q=90&fit=crop&crop=center"
-            alt="Soleil Torsadé Alternate View"
-            class="col-img col-img--hover"
-            aria-hidden="true"
-          />
+          <div
+            class="glb-stage glb-stage--card col-img col-img--primary"
+            data-glb="assets/earrings2.glb"
+            data-preset="card-earrings2"
+            aria-label="Soleil Torsadé 3D Drop Earrings"
+          ></div>
         </div>
         <div class="col-card__info">
           <div class="col-card__meta">
-            <span class="col-card__cat">Earrings</span>
-            <span class="col-card__material">18K Solid Gold</span>
+            <span class="col-card__cat">Drop Earrings</span>
+            <span class="col-card__material">18K Rose Gold · Pavé</span>
           </div>
           <h3 class="col-card__title">Soleil Torsadé</h3>
-          <p class="col-card__desc">Sculptural braided 18k solid gold hoops hand-polished to mirror brilliance.</p>
+          <p class="col-card__desc">Elongated 18k rose-gold drops crowned with linear cascades of five brilliant diamonds.</p>
           <div class="col-card__footer">
             <span class="col-card__price">€ 14,200</span>
             <a href="#contact" class="col-card__link">Discover <span>→</span></a>
@@ -250,11 +235,12 @@
 
       <div class="hj-visual">
         <div class="hj-img-frame">
-          <img
-            src="https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=900&q=90&fit=crop&crop=center"
-            alt="High jewellery creation"
-            class="hj-img"
-          />
+          <div
+            class="glb-stage glb-stage--dark hj-img"
+            data-glb="assets/ring.glb"
+            data-preset="hj-ring"
+            aria-label="High Jewellery 3D Creation"
+          ></div>
           <div class="hj-img-border"></div>
         </div>
       </div>
@@ -274,28 +260,48 @@
       <div class="philosophy-grid">
         <div class="phil-card">
           <div class="phil-img-wrap">
-            <img src="https://images.unsplash.com/photo-1543294001-f7cd5d7fb516?w=600&q=80&fit=crop&crop=center" alt="Gemstones" />
+            <div
+              class="glb-stage glb-stage--light"
+              data-glb="assets/earrings.glb"
+              data-preset="phil-earrings"
+              aria-label="Exceptional Gemstones 3D Model"
+            ></div>
           </div>
           <h3>Exceptional Gemstones</h3>
           <p>Only the rarest gems — ethically sourced from the world's finest mines — find their place in an Aurum creation.</p>
         </div>
         <div class="phil-card">
           <div class="phil-img-wrap">
-            <img src="https://images.unsplash.com/photo-1584302179602-e4c3d3fd629d?w=600&q=80&fit=crop&crop=center" alt="Craftsmanship" />
+            <div
+              class="glb-stage glb-stage--light"
+              data-glb="assets/bracelet.glb"
+              data-preset="phil-bracelet"
+              aria-label="Master Craftsmanship 3D Model"
+            ></div>
           </div>
           <h3>Master Craftsmanship</h3>
           <p>Each piece passes through 48 pairs of expert hands. From sketch to final setting, every detail is considered.</p>
         </div>
         <div class="phil-card">
           <div class="phil-img-wrap">
-            <img src="https://images.unsplash.com/photo-1602751584552-8ba73aad10e1?w=600&q=80&fit=crop&crop=center" alt="Heritage" />
+            <div
+              class="glb-stage glb-stage--light"
+              data-glb="assets/pendant.glb"
+              data-preset="phil-pendant"
+              aria-label="Timeless Heritage 3D Model"
+            ></div>
           </div>
           <h3>Timeless Heritage</h3>
           <p>137 years of uninterrupted creation. Our archives hold over 3,000 original designs, each a chapter in history.</p>
         </div>
         <div class="phil-card">
           <div class="phil-img-wrap">
-            <img src="https://images.unsplash.com/photo-1619119069152-a2b331eb392a?w=600&q=80&fit=crop&crop=center" alt="Bespoke" />
+            <div
+              class="glb-stage glb-stage--light"
+              data-glb="assets/earrings2.glb"
+              data-preset="phil-earrings2"
+              aria-label="Bespoke Creation 3D Model"
+            ></div>
           </div>
           <h3>Bespoke Creation</h3>
           <p>Your vision, made eternal. Our ateliers create one-of-a-kind commissions for the most discerning of patrons.</p>
@@ -309,11 +315,12 @@
   ══════════════════════════ -->
   <section class="featured-piece" id="icon">
     <div class="fp-bg-img">
-      <img
-        src="https://images.unsplash.com/photo-1617038260897-41a1f14a8ca0?w=1600&q=85&fit=crop&crop=center"
-        alt="La Magnifique — the icon diamond"
-        class="fp-bg-photo"
-      />
+      <div
+        class="glb-stage glb-stage--dark fp-bg-photo"
+        data-glb="assets/ring.glb"
+        data-preset="fp-ring"
+        aria-label="La Magnifique 3D Icon Ring"
+      ></div>
       <div class="fp-overlay"></div>
     </div>
 
@@ -337,19 +344,19 @@
   <section class="lookbook">
     <div class="lookbook-track">
       <div class="lb-item">
-        <img src="https://images.unsplash.com/photo-1588444837495-c6cfeb53f32d?w=500&q=80&fit=crop&crop=center" alt="Jewel 1"/>
+        <div class="glb-stage glb-stage--dark" data-glb="assets/ring.glb" data-preset="lb-ring" aria-label="Lookbook Ring 3D"></div>
       </div>
       <div class="lb-item">
-        <img src="https://images.unsplash.com/photo-1620656798579-1984d9e87df7?w=500&q=80&fit=crop&crop=center" alt="Jewel 2"/>
+        <div class="glb-stage glb-stage--dark" data-glb="assets/pendant.glb" data-preset="lb-pendant" aria-label="Lookbook Pendant 3D"></div>
       </div>
       <div class="lb-item">
-        <img src="https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=500&q=80&fit=crop&crop=center" alt="Jewel 3"/>
+        <div class="glb-stage glb-stage--dark" data-glb="assets/bracelet.glb" data-preset="lb-bracelet" aria-label="Lookbook Bracelet 3D"></div>
       </div>
       <div class="lb-item">
-        <img src="https://images.unsplash.com/photo-1603561591411-07134e71a2a9?w=600&q=85&fit=crop&crop=center" alt="Jewel 4"/>
+        <div class="glb-stage glb-stage--dark" data-glb="assets/earrings.glb" data-preset="lb-earrings" aria-label="Lookbook Earrings 3D"></div>
       </div>
       <div class="lb-item">
-        <img src="https://images.unsplash.com/photo-1596944924616-7b38e7cfac36?w=600&q=85&fit=crop&crop=center" alt="Jewel 5"/>
+        <div class="glb-stage glb-stage--dark" data-glb="assets/earrings2.glb" data-preset="lb-earrings2" aria-label="Lookbook Drop Earrings 3D"></div>
       </div>
     </div>
   </section>
@@ -375,77 +382,37 @@
   </section>
 
   <!-- ══════════════════════════
-       CONTACT
-  ══════════════════════════ -->
-  <section class="contact-section" id="contact">
-    <div class="contact-inner">
-      <span class="section-eyebrow">— Bespoke Services —</span>
-      <h2 class="section-title">Begin Your <em>Story</em></h2>
-      <p class="contact-body">
-        Our private client advisors are available to curate a bespoke experience tailored to your desires. All consultations are strictly confidential and by invitation.
-      </p>
-      <form class="contact-form" id="contactForm">
-        <div class="form-row">
-          <div class="form-field">
-            <label>Full Name</label>
-            <input type="text" placeholder="Your name"/>
-          </div>
-          <div class="form-field">
-            <label>Email</label>
-            <input type="email" placeholder="your@email.com"/>
-          </div>
-        </div>
-        <div class="form-field">
-          <label>How may we assist you?</label>
-          <select>
-            <option value="">Select an enquiry</option>
-            <option>High Jewellery Consultation</option>
-            <option>Bespoke Commission</option>
-            <option>Private Viewing</option>
-            <option>Gift Curation</option>
-            <option>Existing Order</option>
-          </select>
-        </div>
-        <div class="form-field">
-          <label>Message</label>
-          <textarea placeholder="Tell us about your vision…" rows="4"></textarea>
-        </div>
-        <button type="submit" class="cta-primary form-submit">Submit Enquiry</button>
-      </form>
-    </div>
-  </section>
-
-  <!-- ══════════════════════════
        FOOTER
   ══════════════════════════ -->
-  <footer class="footer">
+  <footer class="footer" id="contact">
     <div class="footer-top">
       <div class="footer-brand">
         <div class="footer-logo">AURUM</div>
         <p>Est. 1887 · Paris · London · Dubai · Mumbai</p>
+        <p class="footer-concierge">Private Concierge · Place Vendôme, Paris</p>
       </div>
       <div class="footer-nav">
         <div class="fn-col">
           <h4>Collections</h4>
-          <a href="#">High Jewellery</a>
-          <a href="#">Rings</a>
-          <a href="#">Necklaces</a>
-          <a href="#">Bracelets</a>
-          <a href="#">Earrings</a>
+          <a href="#high-jewellery">High Jewellery</a>
+          <a href="#icon">Rings</a>
+          <a href="#collections">Pendants</a>
+          <a href="#collections">Bracelets</a>
+          <a href="#collections">Earrings</a>
         </div>
         <div class="fn-col">
           <h4>The Maison</h4>
-          <a href="#">Our Heritage</a>
-          <a href="#">Craftsmanship</a>
-          <a href="#">Sustainability</a>
-          <a href="#">Careers</a>
+          <a href="#maison">Our Heritage</a>
+          <a href="#maison">Craftsmanship</a>
+          <a href="#maison">Sustainability</a>
+          <a href="#maison">Careers</a>
         </div>
         <div class="fn-col">
           <h4>Services</h4>
-          <a href="#">Private Appointments</a>
-          <a href="#">Bespoke</a>
-          <a href="#">Repair & Care</a>
-          <a href="#">Gift Wrapping</a>
+          <a href="#contact">Private Appointments</a>
+          <a href="#contact">Bespoke</a>
+          <a href="#contact">Repair &amp; Care</a>
+          <a href="#contact">Gift Wrapping</a>
         </div>
       </div>
     </div>
@@ -464,6 +431,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollToPlugin.min.js"></script>
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
