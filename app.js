@@ -71,6 +71,21 @@ const Aurum3D = (function createAurum3DEngine() {
 
   const modelCache = new Map();
   const readyModels = new Set();
+  let isPaused = false;
+
+  function extractBaseColorPixels(tex) {
+    if (!tex || !tex.image) return null;
+    const img = tex.image;
+    const w = img.width || img.videoWidth || 512;
+    const h = img.height || img.videoHeight || 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, w, h);
+    return { width: w, height: h, data: ctx.getImageData(0, 0, w, h).data };
+  }
 
   function loadWithRetry(url, retriesLeft = 2) {
     return new Promise((resolve, reject) => {
@@ -89,6 +104,18 @@ const Aurum3D = (function createAurum3DEngine() {
               const wrapper = new THREE.Group();
               root.scale.setScalar(2.0 / maxDim);
               wrapper.add(root);
+
+              let baseMaterial = null;
+              let basePixels = null;
+              wrapper.traverse((child) => {
+                if (child.isMesh && child.material && !baseMaterial) {
+                  baseMaterial = child.material;
+                  basePixels = extractBaseColorPixels(child.material.map);
+                }
+              });
+              wrapper.userData.baseMaterial = baseMaterial;
+              wrapper.userData.basePixels = basePixels;
+
               readyModels.add(url);
               resolve(wrapper);
             },
@@ -349,7 +376,7 @@ const Aurum3D = (function createAurum3DEngine() {
 
   function tick(now) {
     requestAnimationFrame(tick);
-    if (document.hidden || visibleStages.size === 0) return;
+    if (isPaused || document.hidden || visibleStages.size === 0) return;
 
     const anyInteractive = Array.from(visibleStages).some(
       (s) => s.dragging || s.hovered || s.needsPaint || Math.abs(s.velYaw) > 0.0005
@@ -359,6 +386,13 @@ const Aurum3D = (function createAurum3DEngine() {
 
     const elapsedSec = now * 0.001;
     visibleStages.forEach((stage) => renderStage(stage, elapsedSec));
+  }
+
+  function setPaused(paused) {
+    isPaused = Boolean(paused);
+    if (!isPaused) {
+      visibleStages.forEach((s) => { s.needsPaint = true; });
+    }
   }
 
   function init() {
@@ -399,7 +433,7 @@ const Aurum3D = (function createAurum3DEngine() {
     return Boolean(stage && stage.dragging);
   }
 
-  return { init, switchStageModel, isDraggingHero, loadModel, isModelReady };
+  return { init, switchStageModel, isDraggingHero, loadModel, isModelReady, setPaused };
 })();
 
 Aurum3D.init();
@@ -1073,7 +1107,1065 @@ function initHeroAnim() {
 })();
 
 // ════════════════════════════════════
+// 15. FULL-PAGE INTERACTIVE 3D CUSTOMISE STUDIO (DAY-7 EXPERIENCE)
+// ════════════════════════════════════
+(function initAurumStudio() {
+  const STUDIO_PIECES = {
+    ring: {
+      id: 'ring',
+      name: "L'Étoile Solitaire",
+      category: 'Ring',
+      glb: 'assets/ring.glb',
+      basePrice: 18900,
+      defaultMetal: '18k-yellow',
+      defaultStone: 'sapphire',
+      hasColoredGems: true,
+    },
+    pendant: {
+      id: 'pendant',
+      name: 'Lumière Éternelle',
+      category: 'Pendant',
+      glb: 'assets/pendant.glb',
+      basePrice: 24500,
+      defaultMetal: '18k-yellow',
+      defaultStone: 'sapphire',
+      hasColoredGems: true,
+    },
+    bracelet: {
+      id: 'bracelet',
+      name: 'Lien Céleste',
+      category: 'Bracelet Cuff',
+      glb: 'assets/bracelet.glb',
+      basePrice: 18900,
+      defaultMetal: '18k-yellow',
+      defaultStone: 'sapphire',
+      hasColoredGems: true,
+    },
+    earrings: {
+      id: 'earrings',
+      name: 'Éclat Dual',
+      category: 'Asymmetric Earrings',
+      glb: 'assets/earrings.glb',
+      basePrice: 32000,
+      defaultMetal: '18k-yellow',
+      defaultStone: 'sapphire',
+      hasColoredGems: true,
+    },
+    earrings2: {
+      id: 'earrings2',
+      name: 'Soleil Torsadé',
+      category: 'Drop Earrings',
+      glb: 'assets/earrings2.glb',
+      basePrice: 14200,
+      defaultMetal: '18k-rose',
+      defaultStone: 'sapphire',
+      hasColoredGems: false,
+    },
+  };
+
+  const STUDIO_LINES = [
+    { slug: 'daily', name: 'Daily', scale: 0.94, delta: -1200 },
+    { slug: 'traditional', name: 'Traditional', scale: 1.0, delta: 0 },
+    { slug: 'legacy', name: 'Legacy', scale: 1.06, delta: 2400 },
+  ];
+
+  const STUDIO_METALS = [
+    { id: '14k-yellow', name: '14K Yellow Gold', desc: 'Resilient everyday alloy with pale muted gold tone.', swatch: '#D9BF82', delta: -450 },
+    { id: '18k-yellow', name: '18K Yellow Gold', desc: 'Warm classical tone with balanced structural durability.', swatch: '#D1B06B', delta: 0 },
+    { id: '18k-rose', name: '18K Rose Gold', desc: 'Muted warm rose sheen against linen and skin tones.', swatch: '#D6A692', delta: 0 },
+    { id: '18k-white', name: '18K White Gold', desc: 'Cool restrained lustre without bright rhodium glare.', swatch: '#D8D6CF', delta: 350 },
+    { id: '20k-yellow', name: '20K Yellow Gold', desc: 'Richer antique saturation at our structural 20K limit.', swatch: '#C9A24D', delta: 1200 },
+    { id: 'platinum', name: 'Platinum 950', desc: 'Dense hypoallergenic weight that develops a soft matte patina.', swatch: '#C5C6C2', delta: 1600 },
+  ];
+
+  const STUDIO_STONES = [
+    { id: 'sapphire', name: 'Sapphire', meaning: 'Natural corundum · calm and trust.', swatch: '#1c3d72', delta: 0 },
+    { id: 'ruby', name: 'Ruby', meaning: 'Natural corundum · endurance and resolve.', swatch: '#7d1728', delta: 900 },
+    { id: 'emerald', name: 'Emerald', meaning: 'Natural beryl · renewal and mastery.', swatch: '#165936', delta: 1200 },
+  ];
+
+  const STUDIO_SIZES = ['4', '4.5', '5', '5.5', '6', '6.5', '7', '7.5', '8', '8.5', '9', '9.5', '10'];
+  const QUOTE_SUGGESTIONS = ['Keep going', 'Earned in full', 'Pour toujours', 'Atelier Paris'];
+  const YEAR_SUGGESTIONS = ['2024', '2025', '2026', '2027'];
+
+  const DRAFT_KEY = 'aurum_studio_draft_v1';
+  const SAVED_KEY = 'aurum_studio_saved_v1';
+
+  function loadDraft() {
+    const defaults = {
+      pieceId: 'ring',
+      line: 'traditional',
+      metalId: '18k-yellow',
+      stoneId: 'sapphire',
+      engraving: '',
+      year: '',
+      font: 'serif',
+      size: '6',
+      freeSizer: false,
+    };
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (raw) return { ...defaults, ...JSON.parse(raw) };
+    } catch {}
+    return defaults;
+  }
+
+  let draft = loadDraft();
+
+  function updateDraft(patch) {
+    draft = { ...draft, ...patch };
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    } catch {}
+  }
+
+  function formatEUR(amount) {
+    return '€ ' + Math.round(amount).toLocaleString('en-US');
+  }
+
+  function getPiece(id) {
+    return STUDIO_PIECES[id] || STUDIO_PIECES.ring;
+  }
+
+  function getLine(slug) {
+    return STUDIO_LINES.find((l) => l.slug === slug) || STUDIO_LINES[1];
+  }
+
+  function getMetal(id) {
+    return STUDIO_METALS.find((m) => m.id === id) || STUDIO_METALS[1];
+  }
+
+  function getStone(id) {
+    return STUDIO_STONES.find((s) => s.id === id) || STUDIO_STONES[0];
+  }
+
+  function computeStudioPrice(d) {
+    const piece = getPiece(d.pieceId);
+    const line = getLine(d.line);
+    const metal = getMetal(d.metalId);
+    const stone = getStone(d.stoneId);
+    const engDelta = (d.engraving || '').trim() || (d.year || '').trim() ? 350 : 0;
+    return piece.basePrice + line.delta + metal.delta + stone.delta + engDelta;
+  }
+
+  // Pixel-accurate variant material cache (recolors any of the 5 GLBs cleanly from original pixels)
+  const variantMaterialCache = new Map();
+
+  function getVariantMaterial(glbUrl, baseMaterial, basePixels, stoneId, metalId) {
+    if (!baseMaterial) return null;
+    const isNativeRose = glbUrl.endsWith('earrings2.glb');
+    const isNativeMatch =
+      (isNativeRose && metalId === '18k-rose') ||
+      (!isNativeRose && stoneId === 'sapphire' && metalId === '18k-yellow');
+    if (isNativeMatch) return baseMaterial;
+
+    const cacheKey = `${glbUrl}|${stoneId}|${metalId}`;
+    if (variantMaterialCache.has(cacheKey)) return variantMaterialCache.get(cacheKey);
+    if (!basePixels || !baseMaterial.map) return baseMaterial;
+
+    const { width, height, data } = basePixels;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return baseMaterial;
+
+    const out = ctx.createImageData(width, height);
+    const dst = out.data;
+
+    for (let i = 0; i < data.length; i += 4) {
+      let r = data[i];
+      let g = data[i + 1];
+      let b = data[i + 2];
+      const a = data[i + 3];
+
+      const isBlueStone = (b - r > 18 && b - g > 6) || (b > 42 && b - r > 10 && b >= g);
+      const isWarmMetal = !isBlueStone && r - b > 12 && (r >= g || g - b > 6);
+
+      if (isBlueStone) {
+        if (stoneId === 'ruby') {
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          const span = maxC - minC;
+          r = Math.min(255, Math.round(maxC * 0.98));
+          g = Math.round(minC * 0.65);
+          b = Math.min(255, Math.round(minC * 0.8 + span * 0.16));
+        } else if (stoneId === 'emerald') {
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          const span = maxC - minC;
+          r = Math.round(minC * 0.72 + span * 0.06);
+          g = Math.min(255, Math.round(maxC * 0.92));
+          b = Math.min(255, Math.round(minC * 0.85 + span * 0.30));
+        }
+      } else if (isWarmMetal) {
+        if (metalId === '18k-rose') {
+          const nr = Math.min(255, Math.round(r * 1.06 + 8));
+          const ng = Math.round(g * 0.80 + b * 0.10);
+          const nb = Math.min(255, Math.round(b * 1.15 + (r - b) * 0.14));
+          r = nr; g = ng; b = nb;
+        } else if (metalId === '18k-white' || metalId === 'platinum') {
+          const luma = 0.30 * r + 0.59 * g + 0.11 * b;
+          const cool = Math.min(255, luma * 1.10 + 10);
+          r = Math.round(cool * 0.99);
+          g = Math.round(cool);
+          b = Math.min(255, Math.round(cool * 1.02));
+        } else if (metalId === '14k-yellow') {
+          const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+          const baseG = isNativeRose ? Math.min(255, Math.round(g * 1.14 + (r - g) * 0.35)) : g;
+          r = Math.min(255, Math.round(r * 0.85 + luma * 0.15));
+          g = Math.min(255, Math.round(baseG * 0.90 + luma * 0.10));
+          b = Math.min(255, Math.round(b * 0.80 + luma * 0.20 + 8));
+        } else if (metalId === '18k-yellow') {
+          if (isNativeRose) {
+            g = Math.min(255, Math.round(g * 1.16 + (r - g) * 0.42));
+            b = Math.round(b * 0.86);
+          }
+        } else if (metalId === '20k-yellow') {
+          const baseG = isNativeRose ? Math.min(255, Math.round(g * 1.15 + (r - g) * 0.38)) : g;
+          r = Math.min(255, Math.round(r * 1.06));
+          g = Math.round(baseG * 0.96);
+          b = Math.round(b * 0.72);
+        }
+      }
+
+      dst[i] = r;
+      dst[i + 1] = g;
+      dst[i + 2] = b;
+      dst[i + 3] = a;
+    }
+
+    ctx.putImageData(out, 0, 0);
+    const origMap = baseMaterial.map;
+    const newTex = new THREE.CanvasTexture(canvas);
+    newTex.colorSpace = origMap.colorSpace || THREE.SRGBColorSpace;
+    newTex.flipY = origMap.flipY;
+    newTex.wrapS = origMap.wrapS;
+    newTex.wrapT = origMap.wrapT;
+    newTex.anisotropy = origMap.anisotropy || 4;
+    newTex.needsUpdate = true;
+
+    const clonedMat = baseMaterial.clone();
+    clonedMat.map = newTex;
+    clonedMat.needsUpdate = true;
+    variantMaterialCache.set(cacheKey, clonedMat);
+    return clonedMat;
+  }
+
+  function createEngravingMesh(d, lineScale) {
+    const raw = [d.engraving || '', d.year || ''].map((s) => String(s).trim()).filter(Boolean).join(' · ');
+    if (!raw) return null;
+
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.clearRect(0, 0, c.width, c.height);
+    const fontFamily = d.font === 'sans' ? '"Tenor Sans", sans-serif' : 'italic "Cormorant Garamond", Georgia, serif';
+    ctx.font = `600 54px ${fontFamily}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
+    ctx.shadowBlur = 4;
+    ctx.fillStyle = '#FFEAB8';
+    ctx.fillText(raw, c.width / 2, c.height / 2);
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(20, 14, 6, 0.88)';
+    ctx.strokeText(raw, c.width / 2, c.height / 2);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    tex.flipY = d.pieceId !== 'ring';
+
+    const mat = new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    if (d.pieceId === 'ring') {
+      const thetaLen = Math.PI * 0.78;
+      const geo = new THREE.CylinderGeometry(0.74 * lineScale, 0.74 * lineScale, 0.18, 48, 1, true, -thetaLen / 2, thetaLen);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.x = Math.PI / 2;
+      mesh.userData.part = 'engraving';
+      return mesh;
+    }
+
+    if (d.pieceId === 'bracelet') {
+      const thetaLen = Math.PI * 0.65;
+      const geo = new THREE.CylinderGeometry(0.68 * lineScale, 0.68 * lineScale, 0.16, 48, 1, true, -thetaLen / 2, thetaLen);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(0, 0.02, 0);
+      mesh.userData.part = 'engraving';
+      return mesh;
+    }
+
+    // Pendant / Earrings: curved luxury plaque poised neatly beneath the piece
+    const thetaLen = Math.PI * 0.44;
+    const geo = new THREE.CylinderGeometry(0.92, 0.92, 0.15, 36, 1, true, -thetaLen / 2, thetaLen);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(0, -1.04 * lineScale, 0);
+    mesh.userData.part = 'engraving';
+    return mesh;
+  }
+
+  function getStudioFocusPreset(pieceId, partName, baseAspect) {
+    const responsiveZ = baseAspect < 0.85 ? 7.4 : 4.8;
+    const zBoost = baseAspect < 0.85 ? 1.42 : 1.0;
+    const isDesktopWide = baseAspect > 1.05;
+    const drawerShift = isDesktopWide ? 0.68 : 0;
+
+    if (partName === 'stone') {
+      if (pieceId === 'ring') return { camX: drawerShift * 0.55, camY: 0.72, camZ: 2.55 * zBoost, rotX: 0.42, rotY: -0.52, autoRotate: false };
+      if (pieceId === 'bracelet') return { camX: drawerShift * 0.55, camY: 1.05, camZ: 2.45 * zBoost, rotX: 0.0, rotY: 0.18, autoRotate: false };
+      if (pieceId === 'pendant') return { camX: drawerShift * 0.55, camY: -0.15, camZ: 2.55 * zBoost, rotX: 0.08, rotY: 0.18, autoRotate: false };
+      return { camX: drawerShift * 0.6, camY: -0.12, camZ: 2.65 * zBoost, rotX: 0.05, rotY: -0.12, autoRotate: false };
+    }
+
+    if (partName === 'metal') {
+      if (pieceId === 'ring') return { camX: drawerShift * 0.6, camY: -0.45, camZ: 2.85 * zBoost, rotX: 0.28, rotY: -0.62, autoRotate: false };
+      if (pieceId === 'bracelet') return { camX: drawerShift * 0.6, camY: 1.65, camZ: 2.75 * zBoost, rotX: 0.0, rotY: 0.24, autoRotate: false };
+      return { camX: drawerShift * 0.6, camY: 0.42, camZ: 2.75 * zBoost, rotX: 0.08, rotY: 0.26, autoRotate: false };
+    }
+
+    if (partName === 'engraving') {
+      if (pieceId === 'ring') return { camX: drawerShift * 0.52, camY: -0.42, camZ: 2.55 * zBoost, rotX: 0.56, rotY: 0.24, autoRotate: false };
+      if (pieceId === 'bracelet') return { camX: drawerShift * 0.52, camY: 0.72, camZ: 2.55 * zBoost, rotX: 0.0, rotY: 0.15, autoRotate: false };
+      return { camX: drawerShift * 0.52, camY: -0.82, camZ: 2.75 * zBoost, rotX: 0.06, rotY: 0.0, autoRotate: false };
+    }
+
+    if (partName === 'piece' || partName === 'size' || partName === 'review') {
+      if (pieceId === 'bracelet') return { camX: drawerShift, camY: 1.55, camZ: responsiveZ * 0.85, rotX: 0.0, rotY: 0.24, autoRotate: true };
+      return { camX: drawerShift, camY: 0.08, camZ: responsiveZ * 0.92, rotX: pieceId === 'ring' ? 0.34 : 0.06, rotY: -0.35, autoRotate: true };
+    }
+
+    // Overview default
+    if (pieceId === 'bracelet') return { camX: 0, camY: 1.65, camZ: responsiveZ * 0.88, rotX: 0.0, rotY: 0.22, autoRotate: true };
+    return { camX: 0, camY: 0.08, camZ: responsiveZ, rotX: pieceId === 'ring' ? 0.34 : 0.06, rotY: pieceId === 'ring' ? -0.58 : -0.14, autoRotate: true };
+  }
+
+  // Dedicated Studio 3D Renderer (mounted when Studio is open, disposed cleanly on Exit)
+  function mountStudioViewport(container, initialDraft, onPartClick) {
+    const width = container.clientWidth || window.innerWidth;
+    const height = container.clientHeight || window.innerHeight;
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height, false);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.44;
+    renderer.setClearColor(0x000000, 0);
+
+    container.innerHTML = '';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.touchAction = 'pan-y';
+    renderer.domElement.style.cursor = 'grab';
+    container.appendChild(renderer.domElement);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const scene = new THREE.Scene();
+    scene.environment = envTex;
+    if ('environmentIntensity' in scene) scene.environmentIntensity = 1.55;
+
+    const key = new THREE.DirectionalLight(0xfff5e4, 2.35);
+    key.position.set(4, 6, 5);
+    scene.add(key);
+
+    const rim = new THREE.DirectionalLight(0xeef4ff, 1.55);
+    rim.position.set(-5, 3, -3);
+    scene.add(rim);
+
+    const fill = new THREE.DirectionalLight(0xc9a97e, 1.25);
+    fill.position.set(0.4, -3.4, 2.8);
+    scene.add(fill);
+
+    // 56 floating gold dust particles (matching day-7 Studio ambiance)
+    const pCount = 56;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      pPos[i * 3] = (Math.random() - 0.5) * 8;
+      pPos[i * 3 + 1] = (Math.random() - 0.5) * 5;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 3 - 1;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    const particlesMesh = new THREE.Points(
+      pGeo,
+      new THREE.PointsMaterial({ color: 0xc9a97e, size: 0.032, transparent: true, opacity: 0.48 })
+    );
+    scene.add(particlesMesh);
+
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
+    const pivot = new THREE.Group();
+    scene.add(pivot);
+
+    let cfg = { ...initialDraft };
+    let activeFocus = 'overview';
+    let targetCamX = 0;
+    let targetCamY = 0.08;
+    let targetCamZ = 4.8;
+    let targetRotX = 0.2;
+    let targetRotY = -0.35;
+    let currentRotX = targetRotX;
+    let currentRotY = targetRotY;
+    let autoRotateEnabled = true;
+    let pointerOffsetX = 0;
+    let pointerOffsetY = 0;
+    let isDragging = false;
+    let prevX = 0;
+    let prevY = 0;
+    let totalDragDist = 0;
+    let jewelGroup = null;
+    let buildSeq = 0;
+    let destroyed = false;
+    let rafId = null;
+    let t = 0;
+
+    function applyFocusPreset(partName) {
+      activeFocus = partName || 'overview';
+      const preset = getStudioFocusPreset(cfg.pieceId, activeFocus, camera.aspect);
+      targetCamX = preset.camX;
+      targetCamY = preset.camY;
+      targetCamZ = preset.camZ;
+      targetRotX = preset.rotX;
+      if (preset.rotY !== null) targetRotY = preset.rotY;
+      autoRotateEnabled = preset.autoRotate;
+    }
+
+    function rebuildModel() {
+      const piece = getPiece(cfg.pieceId);
+      const lineScale = getLine(cfg.line).scale;
+      const req = ++buildSeq;
+
+      Aurum3D.loadModel(piece.glb).then((template) => {
+        if (destroyed || req !== buildSeq) return;
+        if (jewelGroup) pivot.remove(jewelGroup);
+
+        const group = new THREE.Group();
+        const model = template.clone(true);
+        const variantMat = getVariantMaterial(
+          piece.glb,
+          template.userData.baseMaterial,
+          template.userData.basePixels,
+          cfg.stoneId,
+          cfg.metalId
+        );
+        if (variantMat) {
+          model.traverse((child) => {
+            if (child.isMesh) {
+              child.material = variantMat;
+              child.userData.pieceId = piece.id;
+            }
+          });
+        }
+        model.scale.multiplyScalar(lineScale);
+        group.add(model);
+
+        const engMesh = createEngravingMesh(cfg, lineScale);
+        if (engMesh) group.add(engMesh);
+
+        jewelGroup = group;
+        pivot.add(jewelGroup);
+      });
+    }
+
+    applyFocusPreset('overview');
+    camera.position.set(targetCamX, targetCamY, targetCamZ);
+    currentRotX = targetRotX;
+    currentRotY = targetRotY;
+    rebuildModel();
+
+    const raycaster = new THREE.Raycaster();
+    const mouseNDC = new THREE.Vector2();
+    const canvas = renderer.domElement;
+
+    const onDown = (e) => {
+      isDragging = true;
+      prevX = e.clientX;
+      prevY = e.clientY;
+      totalDragDist = 0;
+      canvas.style.cursor = 'grabbing';
+    };
+
+    const onMove = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0) {
+        pointerOffsetX = ((e.clientX - rect.left) / rect.width - 0.5) * 0.2;
+        pointerOffsetY = ((e.clientY - rect.top) / rect.height - 0.5) * 0.14;
+      }
+      if (!isDragging) return;
+      const dx = e.clientX - prevX;
+      const dy = e.clientY - prevY;
+      totalDragDist += Math.abs(dx) + Math.abs(dy);
+      prevX = e.clientX;
+      prevY = e.clientY;
+      targetRotY += dx * 0.01;
+      targetRotX = Math.max(-0.95, Math.min(0.95, targetRotX + dy * 0.008));
+    };
+
+    const onUp = (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      canvas.style.cursor = 'grab';
+
+      if (totalDragDist < 6 && typeof onPartClick === 'function' && jewelGroup) {
+        const rect = canvas.getBoundingClientRect();
+        if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+          mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          mouseNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+          raycaster.setFromCamera(mouseNDC, camera);
+          const hits = raycaster.intersectObjects(pivot.children, true);
+          if (hits.length > 0) {
+            const hit = hits[0];
+            if (hit.object.userData.part === 'engraving') {
+              onPartClick('engraving');
+              return;
+            }
+            const pt = jewelGroup.worldToLocal(hit.point.clone());
+            let part = 'metal';
+            if (cfg.pieceId === 'ring') part = pt.y > 0.24 ? 'stone' : 'metal';
+            else if (cfg.pieceId === 'bracelet') part = pt.z > 0.16 && Math.abs(pt.x) > 0.12 ? 'stone' : 'metal';
+            else if (cfg.pieceId === 'pendant') part = Math.abs(pt.x) > 0.30 && pt.y < 0.36 ? 'stone' : 'metal';
+            else part = pt.y < 0.32 ? 'stone' : 'metal';
+            onPartClick(part);
+          }
+        }
+      }
+    };
+
+    canvas.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+
+    const onResize = () => {
+      if (destroyed) return;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      applyFocusPreset(activeFocus);
+    };
+    window.addEventListener('resize', onResize);
+
+    const animate = () => {
+      if (destroyed) return;
+      t += 0.016;
+      if (!isDragging && autoRotateEnabled) {
+        targetRotY += 0.0036;
+      }
+      currentRotY += (targetRotY + (activeFocus === 'overview' ? pointerOffsetX : 0) - currentRotY) * 0.085;
+      currentRotX += (targetRotX + (activeFocus === 'overview' ? pointerOffsetY : 0) - currentRotX) * 0.085;
+
+      pivot.rotation.y = currentRotY;
+      pivot.rotation.x = currentRotX;
+      pivot.position.y = activeFocus === 'overview' ? Math.sin(t * 1.1) * 0.045 : 0;
+
+      camera.position.x += (targetCamX - camera.position.x) * 0.075;
+      camera.position.y += (targetCamY - camera.position.y) * 0.075;
+      camera.position.z += (targetCamZ - camera.position.z) * 0.075;
+      camera.lookAt(camera.position.x * 0.4, 0, 0);
+
+      particlesMesh.rotation.y = t * 0.03;
+      renderer.render(scene, camera);
+      rafId = requestAnimationFrame(animate);
+    };
+    animate();
+
+    return {
+      updateConfig(nextCfg) {
+        const changedPiece = nextCfg.pieceId && nextCfg.pieceId !== cfg.pieceId;
+        cfg = { ...cfg, ...nextCfg };
+        rebuildModel();
+        if (changedPiece) applyFocusPreset(activeFocus);
+      },
+      focusPart(partName) {
+        applyFocusPreset(partName);
+      },
+      pulseSpin() {
+        targetRotY += 0.55;
+      },
+      destroy() {
+        destroyed = true;
+        if (rafId) cancelAnimationFrame(rafId);
+        canvas.removeEventListener('pointerdown', onDown);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('resize', onResize);
+        pGeo.dispose();
+        envTex.dispose();
+        pmrem.dispose();
+        renderer.dispose();
+      },
+    };
+  }
+
+  // DOM References
+  const overlay = document.getElementById('studioOverlay');
+  const stageEl = document.getElementById('customise3dStage');
+  const rightBox = document.getElementById('studioRightBox');
+  const rightBody = document.getElementById('studioRightBoxBody');
+  const boxTitle = document.getElementById('studioBoxTitle');
+  const exitBtn = document.getElementById('studioExitBtn');
+  const closeBoxBtn = document.getElementById('studioCloseBoxBtn');
+  const toastEl = document.getElementById('studioToast');
+
+  if (!overlay || !stageEl) return;
+
+  let studioViewport = null;
+  let activeTab = null;
+  let toastTimer = null;
+
+  function esc(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function showToast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2600);
+  }
+
+  function syncHUD() {
+    const piece = getPiece(draft.pieceId);
+    const line = getLine(draft.line);
+    const metal = getMetal(draft.metalId);
+    const stone = getStone(draft.stoneId);
+
+    const titleEl = document.getElementById('studioPieceTitle');
+    const specEl = document.getElementById('studioSpecCaption');
+    const totalEl = document.getElementById('studioRunningTotal');
+    const engEl = document.getElementById('studioEngravingFloating');
+
+    if (titleEl) titleEl.textContent = `${line.name} ${piece.name}`;
+    if (specEl) {
+      specEl.textContent = `${metal.name} · ${piece.hasColoredGems ? stone.name : 'Pavé Diamonds'} · Size ${draft.size}`;
+    }
+    if (totalEl) totalEl.textContent = formatEUR(computeStudioPrice(draft));
+    if (engEl) {
+      const ins = [draft.engraving, draft.year].filter(Boolean).join(' · ');
+      engEl.hidden = !ins;
+      engEl.style.fontFamily = draft.font === 'sans' ? 'var(--font-body)' : 'var(--font-italic)';
+      engEl.textContent = ins ? `Engraved: "${ins}"` : '';
+    }
+  }
+
+  function renderPanel(tab) {
+    if (tab === 'stone') {
+      const curDelta = getStone(draft.stoneId).delta;
+      return `
+        <p class="studio-panel-eyebrow">Choose Gemstone</p>
+        ${STUDIO_STONES.map((s) => {
+          const diff = s.delta - curDelta;
+          const lbl = draft.stoneId === s.id ? 'Selected' : diff >= 0 ? `+${formatEUR(diff)}` : `-${formatEUR(Math.abs(diff))}`;
+          return `
+            <button type="button" class="studio-option-btn" data-choose-stone="${s.id}" aria-pressed="${draft.stoneId === s.id}">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <span class="studio-swatch-dot" style="background:${s.swatch};"></span>
+                <div>
+                  <div class="studio-option-name">${esc(s.name)}</div>
+                  <div class="studio-option-desc">${esc(s.meaning)}</div>
+                </div>
+              </div>
+              <span class="studio-option-delta">${lbl}</span>
+            </button>`;
+        }).join('')}
+        ${!getPiece(draft.pieceId).hasColoredGems ? '<p class="studio-option-desc" style="margin-top:8px;">Note: Soleil Torsadé features pavé white diamonds; switch to another piece for sapphire, ruby, or emerald clusters.</p>' : ''}
+      `;
+    }
+
+    if (tab === 'metal') {
+      const curDelta = getMetal(draft.metalId).delta;
+      return `
+        <p class="studio-panel-eyebrow">Choose Precious Metal (20K ceiling)</p>
+        ${STUDIO_METALS.map((m) => {
+          const diff = m.delta - curDelta;
+          const lbl = draft.metalId === m.id ? 'Selected' : diff >= 0 ? `+${formatEUR(diff)}` : `-${formatEUR(Math.abs(diff))}`;
+          return `
+            <button type="button" class="studio-option-btn" data-choose-metal="${m.id}" aria-pressed="${draft.metalId === m.id}">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <span class="studio-swatch-dot" style="background:${m.swatch};"></span>
+                <div>
+                  <div class="studio-option-name">${esc(m.name)}</div>
+                  <div class="studio-option-desc">${esc(m.desc)}</div>
+                </div>
+              </div>
+              <span class="studio-option-delta">${lbl}</span>
+            </button>`;
+        }).join('')}
+      `;
+    }
+
+    if (tab === 'piece') {
+      return `
+        <p class="studio-panel-eyebrow">Design Line</p>
+        <div class="studio-pill-grid">
+          ${STUDIO_LINES.map((l) => `
+            <button type="button" class="studio-pill" data-choose-line="${l.slug}" aria-pressed="${draft.line === l.slug}">
+              ${esc(l.name)}
+            </button>`).join('')}
+        </div>
+        <p class="studio-panel-eyebrow">3D Jewellery Model</p>
+        ${Object.values(STUDIO_PIECES).map((p) => `
+          <button type="button" class="studio-option-btn" data-choose-piece="${p.id}" aria-pressed="${draft.pieceId === p.id}">
+            <div>
+              <div class="studio-option-name">${esc(p.name)}</div>
+              <div class="studio-option-desc">${esc(p.category)}</div>
+            </div>
+            <span class="studio-option-delta">${formatEUR(p.basePrice)}</span>
+          </button>`).join('')}
+      `;
+    }
+
+    if (tab === 'engraving') {
+      return `
+        <label class="studio-field-label" for="studioEngravingInput">Inscription (+€ 350 · Max 24 chars)</label>
+        <input id="studioEngravingInput" type="text" class="studio-input" value="${esc(draft.engraving)}" placeholder="e.g. Keep going" />
+        <div style="display:flex;justify-content:space-between;margin:6px 0 12px;">
+          <span id="studioEngravingError" style="font-size:0.78rem;color:#F5B7B7;"></span>
+          <span id="studioEngravingCount" style="font-size:0.78rem;color:var(--light-62);">${draft.engraving.length} / 24</span>
+        </div>
+        <div class="studio-pill-row">
+          ${QUOTE_SUGGESTIONS.map((q) => `<button type="button" class="studio-pill" data-quote-chip="${esc(q)}">${esc(q)}</button>`).join('')}
+        </div>
+        <label class="studio-field-label" for="studioYearInput">Milestone Year</label>
+        <div class="studio-pill-row" style="align-items:center;">
+          <input id="studioYearInput" type="text" maxlength="4" inputmode="numeric" class="studio-input" value="${esc(draft.year)}" placeholder="2026" style="width:92px;" />
+          ${YEAR_SUGGESTIONS.map((yr) => `<button type="button" class="studio-pill" data-year-chip="${yr}">${yr}</button>`).join('')}
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;">
+          <button type="button" class="studio-pill" data-choose-font="serif" aria-pressed="${draft.font === 'serif'}">Classical Serif</button>
+          <button type="button" class="studio-pill" data-choose-font="sans" aria-pressed="${draft.font === 'sans'}">Humanist Sans</button>
+        </div>
+        <button type="button" class="studio-action-btn" id="studioApplyEngravingBtn">Apply &amp; zoom out</button>
+      `;
+    }
+
+    if (tab === 'size') {
+      return `
+        <p class="studio-panel-eyebrow">Select Size</p>
+        <div class="studio-pill-grid" style="margin-bottom:16px;">
+          ${STUDIO_SIZES.map((s) => `
+            <button type="button" class="studio-pill" data-choose-size="${s}" aria-pressed="${draft.size === s}">
+              US ${s}
+            </button>`).join('')}
+        </div>
+        <label style="display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--gold-24);cursor:pointer;margin-bottom:12px;">
+          <input type="checkbox" id="studioFreeSizer" ${draft.freeSizer ? 'checked' : ''} style="width:18px;height:18px;accent-color:var(--c-gold);" />
+          <span style="font-size:0.84rem;color:var(--light-82);">Send complimentary sizer before casting</span>
+        </label>
+      `;
+    }
+
+    // Review
+    const piece = getPiece(draft.pieceId);
+    const line = getLine(draft.line);
+    const metal = getMetal(draft.metalId);
+    const stone = getStone(draft.stoneId);
+    const ins = [draft.engraving, draft.year].filter(Boolean).join(' · ');
+    const total = computeStudioPrice(draft);
+
+    return `
+      <p class="studio-panel-eyebrow">Configuration Summary</p>
+      <div class="studio-summary-list">
+        <div class="studio-summary-row"><span>Piece</span><strong>${esc(line.name)} ${esc(piece.name)}</strong></div>
+        <div class="studio-summary-row"><span>Metal</span><span>${esc(metal.name)}</span></div>
+        <div class="studio-summary-row"><span>Stone</span><span>${esc(piece.hasColoredGems ? stone.name : 'White Diamonds')}</span></div>
+        <div class="studio-summary-row"><span>Inscription</span><span>${ins ? esc(ins) : 'None'}</span></div>
+        <div class="studio-summary-row"><span>Size</span><span>US ${esc(draft.size)}</span></div>
+        <div class="studio-summary-total"><span>Total</span><strong>${formatEUR(total)}</strong></div>
+      </div>
+      <div style="display:grid;gap:10px;">
+        <button type="button" class="studio-action-btn" id="studioReserveBtn">Request Bespoke Commission</button>
+        <button type="button" class="studio-action-btn studio-action-btn--ghost" id="studioSaveDesignBtn">Save &amp; Share Design</button>
+      </div>
+      <div id="studioShareOutput"></div>
+    `;
+  }
+
+  function bindPanelListeners() {
+    rightBody.querySelectorAll('[data-choose-stone]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyChoiceAndZoomOut({ stoneId: btn.getAttribute('data-choose-stone') });
+      });
+    });
+
+    rightBody.querySelectorAll('[data-choose-metal]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyChoiceAndZoomOut({ metalId: btn.getAttribute('data-choose-metal') });
+      });
+    });
+
+    rightBody.querySelectorAll('[data-choose-line]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        updateDraft({ line: btn.getAttribute('data-choose-line') });
+        studioViewport?.updateConfig(draft);
+        syncHUD();
+        rightBody.innerHTML = renderPanel('piece');
+        bindPanelListeners();
+      });
+    });
+
+    rightBody.querySelectorAll('[data-choose-piece]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextPiece = getPiece(btn.getAttribute('data-choose-piece'));
+        applyChoiceAndZoomOut({ pieceId: nextPiece.id });
+      });
+    });
+
+    rightBody.querySelectorAll('[data-choose-size]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyChoiceAndZoomOut({ size: btn.getAttribute('data-choose-size') }, false);
+      });
+    });
+
+    document.getElementById('studioFreeSizer')?.addEventListener('change', (e) => {
+      updateDraft({ freeSizer: e.target.checked });
+    });
+
+    const engInput = document.getElementById('studioEngravingInput');
+    const engErr = document.getElementById('studioEngravingError');
+    const engCount = document.getElementById('studioEngravingCount');
+    const handleEngraving = (raw) => {
+      const cleaned = raw.replace(/[^a-zA-Z0-9 .,'&\-:/]/g, '');
+      const msg = cleaned !== raw ? 'Letters, numbers & basic punctuation only.' : cleaned.length > 24 ? 'Max 24 chars.' : '';
+      const val = cleaned.slice(0, 24);
+      if (engInput && engInput.value !== val) engInput.value = val;
+      if (engErr) engErr.textContent = msg;
+      if (engCount) engCount.textContent = `${val.length} / 24`;
+      updateDraft({ engraving: val });
+      studioViewport?.updateConfig(draft);
+      syncHUD();
+    };
+    engInput?.addEventListener('input', () => handleEngraving(engInput.value));
+
+    rightBody.querySelectorAll('[data-quote-chip]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const q = chip.getAttribute('data-quote-chip');
+        if (engInput) engInput.value = q;
+        handleEngraving(q);
+      });
+    });
+
+    const yearInput = document.getElementById('studioYearInput');
+    yearInput?.addEventListener('input', () => {
+      const y = yearInput.value.replace(/\D/g, '').slice(0, 4);
+      yearInput.value = y;
+      updateDraft({ year: y });
+      studioViewport?.updateConfig(draft);
+      syncHUD();
+    });
+
+    rightBody.querySelectorAll('[data-year-chip]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const yr = chip.getAttribute('data-year-chip');
+        if (yearInput) {
+          yearInput.value = yr;
+          yearInput.dispatchEvent(new Event('input'));
+        }
+      });
+    });
+
+    rightBody.querySelectorAll('[data-choose-font]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        updateDraft({ font: btn.getAttribute('data-choose-font') });
+        rightBody.querySelectorAll('[data-choose-font]').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b === btn))
+        );
+        studioViewport?.updateConfig(draft);
+        syncHUD();
+      });
+    });
+
+    document.getElementById('studioApplyEngravingBtn')?.addEventListener('click', closeRightBoxAndZoomOut);
+
+    document.getElementById('studioReserveBtn')?.addEventListener('click', () => {
+      showToast('Atelier commission specification saved');
+      closeRightBoxAndZoomOut();
+    });
+
+    document.getElementById('studioSaveDesignBtn')?.addEventListener('click', () => {
+      const id = 'AUR-' + Date.now().toString(36).toUpperCase().slice(-5);
+      try {
+        const list = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
+        list.unshift({ id, ...draft, price: computeStudioPrice(draft), savedAt: new Date().toISOString() });
+        localStorage.setItem(SAVED_KEY, JSON.stringify(list.slice(0, 20)));
+      } catch {}
+      const base = window.location.href.split('#')[0];
+      const shareUrl = `${base}#studio?piece=${encodeURIComponent(draft.pieceId)}&stone=${encodeURIComponent(draft.stoneId)}&metal=${encodeURIComponent(draft.metalId)}&line=${encodeURIComponent(draft.line)}`;
+      const out = document.getElementById('studioShareOutput');
+      if (out) {
+        out.innerHTML = `
+          <div class="studio-notice-box">
+            <div style="font-weight:500;margin-bottom:6px;">Saved (${esc(id)})</div>
+            <input type="text" readonly value="${esc(shareUrl)}" class="studio-input" style="font-size:0.8rem;margin-bottom:8px;" onclick="this.select()" />
+            <button type="button" class="studio-inline-link" id="studioCopyShareBtn">Copy share link →</button>
+          </div>`;
+        document.getElementById('studioCopyShareBtn')?.addEventListener('click', () => {
+          navigator.clipboard?.writeText(shareUrl).catch(() => {});
+          showToast('Shareable link copied');
+        });
+      }
+    });
+  }
+
+  function openRightBox(tab) {
+    activeTab = tab;
+    const labels = {
+      piece: 'Piece & Line',
+      metal: 'Precious Metal',
+      stone: 'Gemstone',
+      engraving: 'Engraving',
+      size: 'Ring Size',
+      review: 'Review',
+    };
+    if (boxTitle) boxTitle.textContent = labels[tab] || 'Select';
+
+    overlay.querySelectorAll('[data-studio-tab]').forEach((btn) => {
+      btn.setAttribute('aria-expanded', String(btn.getAttribute('data-studio-tab') === tab));
+    });
+
+    studioViewport?.focusPart(tab);
+
+    if (rightBody && rightBox) {
+      rightBody.innerHTML = renderPanel(tab);
+      rightBox.hidden = false;
+      requestAnimationFrame(() => rightBox.classList.add('is-open'));
+      bindPanelListeners();
+    }
+  }
+
+  function closeRightBoxAndZoomOut() {
+    activeTab = null;
+    overlay.querySelectorAll('[data-studio-tab]').forEach((btn) => btn.setAttribute('aria-expanded', 'false'));
+    studioViewport?.focusPart('overview');
+    if (rightBox) {
+      rightBox.classList.remove('is-open');
+      setTimeout(() => {
+        if (!activeTab) rightBox.hidden = true;
+      }, 320);
+    }
+  }
+
+  function applyChoiceAndZoomOut(patch, spin = true) {
+    updateDraft(patch);
+    studioViewport?.updateConfig(draft);
+    if (spin) studioViewport?.pulseSpin();
+    syncHUD();
+    closeRightBoxAndZoomOut();
+  }
+
+  function openStudio(pieceId) {
+    if (pieceId && STUDIO_PIECES[pieceId]) {
+      const p = STUDIO_PIECES[pieceId];
+      updateDraft({ pieceId: p.id, metalId: p.defaultMetal, stoneId: p.defaultStone });
+    }
+    Aurum3D.setPaused(true);
+    overlay.hidden = false;
+    document.body.classList.add('studio-active');
+    document.body.style.overflow = 'hidden';
+    syncHUD();
+
+    if (studioViewport) {
+      studioViewport.destroy();
+      studioViewport = null;
+    }
+    studioViewport = mountStudioViewport(stageEl, draft, (part) => {
+      if (part === 'stone') openRightBox('stone');
+      else if (part === 'engraving') openRightBox('engraving');
+      else openRightBox('metal');
+    });
+  }
+
+  function closeStudio() {
+    closeRightBoxAndZoomOut();
+    if (studioViewport) {
+      studioViewport.destroy();
+      studioViewport = null;
+    }
+    overlay.hidden = true;
+    document.body.classList.remove('studio-active');
+    document.body.style.overflow = '';
+    Aurum3D.setPaused(false);
+    if (window.location.hash.startsWith('#studio')) {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }
+
+  // Bind Studio open triggers across Nav, Mobile Drawer, Hero, Collections, High Jewellery & Icon
+  document.querySelectorAll('[data-open-studio]').forEach((trigger) => {
+    trigger.addEventListener('click', (e) => {
+      e.preventDefault();
+      const drawer = document.getElementById('mobileDrawer');
+      const hamburger = document.getElementById('navHamburger');
+      if (drawer && drawer.classList.contains('is-open')) {
+        drawer.classList.remove('is-open');
+        hamburger?.classList.remove('is-open');
+        hamburger?.setAttribute('aria-expanded', 'false');
+        drawer.setAttribute('aria-hidden', 'true');
+      }
+      openStudio(trigger.getAttribute('data-open-studio'));
+    });
+  });
+
+  overlay.querySelectorAll('[data-studio-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.getAttribute('data-studio-tab');
+      if (activeTab === tab) closeRightBoxAndZoomOut();
+      else openRightBox(tab);
+    });
+  });
+
+  closeBoxBtn?.addEventListener('click', closeRightBoxAndZoomOut);
+  exitBtn?.addEventListener('click', closeStudio);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !overlay.hidden) {
+      if (activeTab) closeRightBoxAndZoomOut();
+      else closeStudio();
+    }
+  });
+
+  // Support #studio?piece=...&stone=...&metal=...&line=... share links
+  function handleStudioHash() {
+    const h = window.location.hash || '';
+    if (!h.startsWith('#studio')) return;
+    const qs = h.includes('?') ? new URLSearchParams(h.split('?')[1]) : new URLSearchParams();
+    const patch = {};
+    if (qs.get('piece') && STUDIO_PIECES[qs.get('piece')]) patch.pieceId = qs.get('piece');
+    if (qs.get('stone') && STUDIO_STONES.some((s) => s.id === qs.get('stone'))) patch.stoneId = qs.get('stone');
+    if (qs.get('metal') && STUDIO_METALS.some((m) => m.id === qs.get('metal'))) patch.metalId = qs.get('metal');
+    if (qs.get('line') && STUDIO_LINES.some((l) => l.slug === qs.get('line'))) patch.line = qs.get('line');
+    if (Object.keys(patch).length) updateDraft(patch);
+    openStudio();
+  }
+
+  window.addEventListener('hashchange', handleStudioHash);
+  handleStudioHash();
+})();
+
+// ════════════════════════════════════
 // REFRESH ON LOAD / RESIZE
 // ════════════════════════════════════
-window.addEventListener('load',   () => ScrollTrigger.refresh());
-window.addEventListener('resize', () => ScrollTrigger.refresh());
+window.addEventListener('load',   () => { if (window.ScrollTrigger) ScrollTrigger.refresh(); });
+window.addEventListener('resize', () => { if (window.ScrollTrigger) ScrollTrigger.refresh(); });

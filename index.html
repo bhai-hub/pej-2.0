@@ -52,6 +52,7 @@
     </div>
     <div class="nav-right">
       <a href="#maison">The Maison</a>
+      <a href="#studio" class="nav-studio-link" data-open-studio="ring">3D Studio</a>
       <a href="#contact">Contact</a>
       <button class="nav-search" id="navSearch" aria-label="Search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -68,6 +69,7 @@
       <a href="#high-jewellery" class="mobile-drawer__link">High Jewellery</a>
       <a href="#icon" class="mobile-drawer__link">The Icon</a>
       <a href="#maison" class="mobile-drawer__link">The Maison</a>
+      <a href="#studio" class="mobile-drawer__link" data-open-studio="ring">3D Studio</a>
       <a href="#contact" class="mobile-drawer__link">Contact</a>
     </div>
   </div>
@@ -103,10 +105,15 @@
       <h1 class="hero-title" id="heroTitle">
         <span class="hero-line">L'Étoile <em class="hero-italic">Solitaire</em></span>
       </h1>
-      <a href="#collections" class="rr-pill cta-primary">
-        <span>Discover</span>
-        <span class="rr-arrow">→</span>
-      </a>
+      <div class="hero-cta-row">
+        <a href="#collections" class="rr-pill cta-primary">
+          <span>Discover</span>
+          <span class="rr-arrow">→</span>
+        </a>
+        <button type="button" class="hero-studio-trigger" data-open-studio="ring">
+          Open 3D Studio <span>→</span>
+        </button>
+      </div>
     </div>
 
     <div class="hero-indices" role="tablist" aria-label="Featured Pieces">
@@ -147,7 +154,7 @@
           <p class="col-card__desc">Sculptural 18k gold medallion set with luminous brilliant-cut diamonds and deep sapphires.</p>
           <div class="col-card__footer">
             <span class="col-card__price">€ 24,500</span>
-            <a href="#contact" class="col-card__link">Discover <span>→</span></a>
+            <button type="button" class="col-card__link col-card__studio-btn" data-open-studio="pendant">3D Studio <span>→</span></button>
           </div>
         </div>
       </article>
@@ -172,7 +179,7 @@
           <p class="col-card__desc">Open sculpted gold cuff united by a hand-woven wire bridge and pavé sapphire wings.</p>
           <div class="col-card__footer">
             <span class="col-card__price">€ 18,900</span>
-            <a href="#contact" class="col-card__link">Discover <span>→</span></a>
+            <button type="button" class="col-card__link col-card__studio-btn" data-open-studio="bracelet">3D Studio <span>→</span></button>
           </div>
         </div>
       </article>
@@ -197,7 +204,7 @@
           <p class="col-card__desc">Fluid gold ribbon drops pairing radiant white diamonds with royal blue sapphires.</p>
           <div class="col-card__footer">
             <span class="col-card__price">€ 32,000</span>
-            <a href="#contact" class="col-card__link">Discover <span>→</span></a>
+            <button type="button" class="col-card__link col-card__studio-btn" data-open-studio="earrings">3D Studio <span>→</span></button>
           </div>
         </div>
       </article>
@@ -222,7 +229,7 @@
           <p class="col-card__desc">Elongated 18k rose-gold drops crowned with linear cascades of five brilliant diamonds.</p>
           <div class="col-card__footer">
             <span class="col-card__price">€ 14,200</span>
-            <a href="#contact" class="col-card__link">Discover <span>→</span></a>
+            <button type="button" class="col-card__link col-card__studio-btn" data-open-studio="earrings2">3D Studio <span>→</span></button>
           </div>
         </div>
       </article>
@@ -256,7 +263,10 @@
             <div class="hj-label">master artisans</div>
           </div>
         </div>
-        <a href="#contact" class="cta-primary">Request Private Appointment</a>
+        <div class="hj-cta-row">
+          <a href="#contact" class="cta-primary">Request Private Appointment</a>
+          <button type="button" class="studio-inline-link" data-open-studio="ring">Customise in 3D Studio <span>→</span></button>
+        </div>
       </div>
 
       <div class="hj-visual">
@@ -360,7 +370,10 @@
         Sculpted 18k gold ribbon earrings uniting brilliant-cut white diamonds with deep royal blue sapphires. A piece made once, owned forever.
       </p>
       <div class="fp-price">From € 1,200,000</div>
-      <a href="#contact" class="cta-primary">Enquire Now</a>
+      <div class="fp-cta-row">
+        <a href="#contact" class="cta-primary">Enquire Now</a>
+        <button type="button" class="studio-inline-link" data-open-studio="earrings">Customise in 3D Studio <span>→</span></button>
+      </div>
     </div>
   </section>
 
@@ -453,6 +466,47 @@
       </div>
     </div>
   </footer>
+
+  <!-- ══════════════════════════
+       FULL-PAGE INTERACTIVE 3D STUDIO (DAY-7 STUDIO EXPERIENCE)
+  ══════════════════════════ -->
+  <section class="studio-fullpage" id="studioOverlay" role="dialog" aria-modal="true" aria-label="Full-page 3D Customise Studio" hidden>
+    <div class="studio-3d-canvas" id="customise3dStage"></div>
+
+    <!-- Top-Left Minimal Studio HUD -->
+    <div class="studio-hud-top">
+      <div class="studio-hud-card">
+        <button type="button" class="studio-exit-btn" id="studioExitBtn">← Exit Studio</button>
+        <h2 class="studio-hud-title" id="studioPieceTitle">Traditional L'Étoile Solitaire</h2>
+        <p class="studio-hud-spec" id="studioSpecCaption">18K Yellow Gold · Sapphire · Size 6</p>
+        <div class="studio-hud-price" id="studioRunningTotal">€ 18,900</div>
+        <div class="studio-hud-engraving" id="studioEngravingFloating" hidden></div>
+        <p class="studio-hud-hint">Click stone or metal — or select below</p>
+      </div>
+    </div>
+
+    <!-- Bottom Center Interactive Dock -->
+    <div class="studio-dock" role="toolbar" aria-label="Customise options">
+      <button type="button" class="studio-dock-btn" data-studio-tab="piece" aria-expanded="false">Piece</button>
+      <button type="button" class="studio-dock-btn" data-studio-tab="metal" aria-expanded="false">Metal</button>
+      <button type="button" class="studio-dock-btn" data-studio-tab="stone" aria-expanded="false">Stone</button>
+      <button type="button" class="studio-dock-btn" data-studio-tab="engraving" aria-expanded="false">Engrave</button>
+      <button type="button" class="studio-dock-btn" data-studio-tab="size" aria-expanded="false">Size</button>
+      <button type="button" class="studio-dock-btn" data-studio-tab="review" aria-expanded="false">Review</button>
+    </div>
+
+    <!-- Right Side Option Drawer -->
+    <aside class="studio-right-box" id="studioRightBox" role="dialog" aria-label="Customisation option selector" hidden>
+      <div class="studio-right-box-head">
+        <h3 class="studio-box-title" id="studioBoxTitle">Select</h3>
+        <button type="button" class="studio-close-btn" id="studioCloseBoxBtn" aria-label="Close and zoom out">×</button>
+      </div>
+      <div class="studio-right-box-body" id="studioRightBoxBody"></div>
+    </aside>
+
+    <!-- Studio Toast -->
+    <div class="studio-toast" id="studioToast" role="status" aria-live="polite" hidden></div>
+  </section>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
