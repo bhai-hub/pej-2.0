@@ -2425,11 +2425,14 @@ function initHeroAnim() {
   function makeAnchoredEarringMesh(sideGeo, rootScale, mat) {
     const holder = new THREE.Group();
     const m = new THREE.Mesh(sideGeo, mat);
-    m.scale.copy(rootScale);
     const bb = sideGeo.boundingBox;
-    const cx = ((bb.min.x + bb.max.x) * 0.5) * rootScale.x;
-    const topY = bb.max.y * rootScale.y;
-    const cz = ((bb.min.z + bb.max.z) * 0.5) * rootScale.z;
+    // Normalize single-earring height to 1.0 with hook top at origin so MindAR faceScale anchors size consistently
+    const rawH = Math.max(1e-4, (bb.max.y - bb.min.y) * rootScale.y);
+    const invH = 1 / rawH;
+    m.scale.set(rootScale.x * invH, rootScale.y * invH, rootScale.z * invH);
+    const cx = ((bb.min.x + bb.max.x) * 0.5) * rootScale.x * invH;
+    const topY = bb.max.y * rootScale.y * invH;
+    const cz = ((bb.min.z + bb.max.z) * 0.5) * rootScale.z * invH;
     m.position.set(-cx, -topY, -cz);
     m.renderOrder = 2;
     holder.add(m);
@@ -2464,12 +2467,13 @@ function initHeroAnim() {
       const leftMesh = makeAnchoredEarringMesh(split.leftGeo, split.leftGeo ? split.rootScale : new THREE.Vector3(1, 1, 1), mat);
       const rightMesh = makeAnchoredEarringMesh(split.rightGeo, split.rootScale, mat);
 
-      const earScale = 1.65 * userScale;
+      // MindAR getLandmarkMatrix already bakes faceScale (~15.5 cm) into anchor space
+      const earScale = (cfg.id === 'earrings2' ? 0.24 : 0.21) * userScale;
       leftMesh.scale.setScalar(earScale);
       rightMesh.scale.setScalar(earScale);
-      // Offset hook neatly behind cheek contour to earlobe
-      leftMesh.position.set(-0.35, -1.25, -1.05);
-      rightMesh.position.set(0.35, -1.25, -1.05);
+      // Offset hook top from mid-tragus landmarks (93 / 323) directly onto the earlobe piercing
+      leftMesh.position.set(-0.018, -0.022, -0.014);
+      rightMesh.position.set(0.018, -0.022, -0.014);
 
       leftEarAnchor.add(leftMesh);
       rightEarAnchor.add(rightMesh);
@@ -2549,7 +2553,7 @@ function initHeroAnim() {
 
     const vIndex = new THREE.Vector3().subVectors(p5, p0);
     const vPinky = new THREE.Vector3().subVectors(p17, p0);
-    const handSign = (handednessName === 'Right' ? -1 : 1) * (mirrored ? 1 : -1);
+    const handSign = (handednessName === 'Right' ? 1 : -1) * (mirrored ? 1 : -1);
     const backNormal = new THREE.Vector3().crossVectors(vIndex, vPinky).multiplyScalar(handSign).normalize();
 
     const targetPos = new THREE.Vector3();
@@ -2568,7 +2572,7 @@ function initHeroAnim() {
       targetScale = ((fingerGap * 0.72) / 1.55) * userScale;
 
       handOccluder.rotation.set(Math.PI / 2, 0, 0);
-      handOccluder.scale.set(0.72, 2.8, 0.72);
+      handOccluder.scale.set(0.65, 2.8, 0.65);
     } else {
       const forearmDir = new THREE.Vector3().subVectors(p9, p0).normalize();
       const palmLen = p9.distanceTo(p0);
@@ -2578,7 +2582,7 @@ function initHeroAnim() {
       basisX.crossVectors(basisY, basisZ).normalize();
 
       const wristW = p5.distanceTo(p17);
-      targetScale = ((wristW * 1.15) / 1.85) * userScale;
+      targetScale = ((wristW * 0.94) / 1.85) * userScale;
 
       handOccluder.rotation.set(0, 0, 0);
       handOccluder.scale.set(0.68, 1.5, 0.56);
@@ -2711,10 +2715,10 @@ function initHeroAnim() {
         faceOccluder.matrix.set(...estimateResult.faceMatrix);
 
         leftEarAnchor.visible = true;
-        leftEarAnchor.matrix.set(...ctrl.getLandmarkMatrix(234));
+        leftEarAnchor.matrix.set(...ctrl.getLandmarkMatrix(93));
 
         rightEarAnchor.visible = true;
-        rightEarAnchor.matrix.set(...ctrl.getLandmarkMatrix(454));
+        rightEarAnchor.matrix.set(...ctrl.getLandmarkMatrix(323));
         setStatus('Earrings Locked · MindAR Face');
       } else {
         faceOccluder.visible = false;
