@@ -2160,8 +2160,775 @@ function initHeroAnim() {
     openStudio();
   }
 
+  window.__aurumStudioApi = {
+    PIECES: STUDIO_PIECES,
+    getVariantMaterial,
+    getDraft: () => ({ ...draft }),
+    closeStudio,
+  };
+
   window.addEventListener('hashchange', handleStudioHash);
   handleStudioHash();
+})();
+
+// ════════════════════════════════════
+// 16. LIVE AR TRY-ON (MEDIAPIPE HANDS + MINDAR FACE + THREE.JS)
+// ════════════════════════════════════
+(function initAurumAR() {
+  const overlay = document.getElementById('arOverlay');
+  const stageEl = document.getElementById('arStage');
+  const videoEl = document.getElementById('arVideo');
+  const canvasHost = document.getElementById('arCanvasHost');
+  const statusEl = document.getElementById('arStatusBadge');
+  const titleEl = document.getElementById('arPieceTitle');
+  const permCard = document.getElementById('arPermissionCard');
+  const permMsg = document.getElementById('arPermissionMsg');
+  const exitBtn = document.getElementById('arExitBtn');
+  const flipBtn = document.getElementById('arFlipCamBtn');
+  const captureBtn = document.getElementById('arCaptureBtn');
+  const retryCamBtn = document.getElementById('arRetryCamBtn');
+  const cancelPermBtn = document.getElementById('arCancelPermBtn');
+  const scaleSlider = document.getElementById('arScaleSlider');
+  const studioLaunchArBtn = document.getElementById('studioLaunchArBtn');
+
+  if (!overlay || !stageEl || !videoEl || !canvasHost) return;
+
+  const AR_PIECES = {
+    ring:      { id: 'ring',      name: "L'Étoile Solitaire", tracker: 'hands', glb: 'assets/ring.glb' },
+    bracelet:  { id: 'bracelet',  name: 'Lien Céleste',       tracker: 'hands', glb: 'assets/bracelet.glb' },
+    earrings:  { id: 'earrings',  name: 'Éclat Dual',         tracker: 'mindar', glb: 'assets/earrings.glb' },
+    earrings2: { id: 'earrings2', name: 'Soleil Torsadé',     tracker: 'mindar', glb: 'assets/earrings2.glb' },
+  };
+
+  let activePieceId = 'ring';
+  let activeMetal = '18k-yellow';
+  let activeStone = 'sapphire';
+  let userScale = 1.0;
+  let facingMode = 'user';
+  let isOpen = false;
+
+  let mediaStream = null;
+  let renderer = null;
+  let scene = null;
+  let camera = null;
+  let envTex = null;
+  let pmrem = null;
+
+  // Hand tracking state (MediaPipe Hands)
+  let handLandmarker = null;
+  let handLandmarkerPromise = null;
+  let handLoopRaf = null;
+  let lastHandVideoTs = -1;
+  let handRoot = null;
+  let handJewelHolder = null;
+  let handOccluder = null;
+  let handSmoothInitialized = false;
+  const smoothHandPos = new THREE.Vector3();
+  const smoothHandQuat = new THREE.Quaternion();
+  let smoothHandScale = 1;
+
+  // Face tracking state (MindAR Face Controller)
+  let mindarController = null;
+  let mindarSetupMirrored = null;
+  let mindarInitPromise = null;
+  let mindarRunning = false;
+  let arOpSeq = 0;
+  let faceOccluder = null;
+  let leftEarAnchor = null;
+  let rightEarAnchor = null;
+
+  // Cached split earring geometries (derived from existing earrings.glb & earrings2.glb)
+  const splitEarringCache = new Map();
+
+  function setStatus(text) {
+    if (statusEl) statusEl.textContent = text;
+  }
+
+  function getPieceCfg(id) {
+    return AR_PIECES[id] || AR_PIECES.ring;
+  }
+
+  function isMirrored() {
+    return facingMode === 'user';
+  }
+
+  function ensureRenderer() {
+    if (renderer) return;
+    renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.44;
+    renderer.setClearColor(0x000000, 0);
+
+    canvasHost.innerHTML = '';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
+    canvasHost.appendChild(renderer.domElement);
+
+    pmrem = new THREE.PMREMGenerator(renderer);
+    envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    scene = new THREE.Scene();
+    scene.environment = envTex;
+    if ('environmentIntensity' in scene) scene.environmentIntensity = 1.55;
+
+    const key = new THREE.DirectionalLight(0xfff5e4, 2.35);
+    key.position.set(3, 5, 4);
+    scene.add(key);
+
+    const rim = new THREE.DirectionalLight(0xeef4ff, 1.55);
+    rim.position.set(-4, 2, 3);
+    scene.add(rim);
+
+    const fill = new THREE.DirectionalLight(0xffe6c7, 1.25);
+    fill.position.set(0, -3, 3);
+    scene.add(fill);
+
+    camera = new THREE.PerspectiveCamera(45, 1, 0.2, 500);
+
+    // Hand tracking group + cylindrical depth occluder
+    handRoot = new THREE.Group();
+    handRoot.visible = false;
+    handJewelHolder = new THREE.Group();
+    handRoot.add(handJewelHolder);
+    handOccluder = new THREE.Mesh(
+      new THREE.CylinderGeometry(1, 1, 1, 24),
+      new THREE.MeshBasicMaterial({ colorWrite: false })
+    );
+    handOccluder.renderOrder = 0;
+    handRoot.add(handOccluder);
+    scene.add(handRoot);
+
+    // MindAR Face ear anchors
+    leftEarAnchor = new THREE.Group();
+    leftEarAnchor.matrixAutoUpdate = false;
+    leftEarAnchor.visible = false;
+    scene.add(leftEarAnchor);
+
+    rightEarAnchor = new THREE.Group();
+    rightEarAnchor.matrixAutoUpdate = false;
+    rightEarAnchor.visible = false;
+    scene.add(rightEarAnchor);
+  }
+
+  function syncCoverLayout() {
+    if (!renderer || !videoEl || !videoEl.videoWidth || !videoEl.videoHeight) return;
+    const vw = videoEl.videoWidth;
+    const vh = videoEl.videoHeight;
+    const cw = stageEl.clientWidth || window.innerWidth;
+    const ch = stageEl.clientHeight || window.innerHeight;
+    const videoAspect = vw / vh;
+    const stageAspect = cw / ch;
+
+    let drawW, drawH;
+    if (videoAspect > stageAspect) {
+      drawH = ch;
+      drawW = drawH * videoAspect;
+    } else {
+      drawW = cw;
+      drawH = drawW / videoAspect;
+    }
+    const top = -(drawH - ch) / 2;
+    const left = -(drawW - cw) / 2;
+
+    videoEl.setAttribute('width', vw);
+    videoEl.setAttribute('height', vh);
+    videoEl.style.width = `${drawW}px`;
+    videoEl.style.height = `${drawH}px`;
+    videoEl.style.top = `${top}px`;
+    videoEl.style.left = `${left}px`;
+    videoEl.style.transform = isMirrored() ? 'scaleX(-1)' : 'scaleX(1)';
+
+    canvasHost.style.width = `${drawW}px`;
+    canvasHost.style.height = `${drawH}px`;
+    canvasHost.style.top = `${top}px`;
+    canvasHost.style.left = `${left}px`;
+
+    renderer.setSize(vw, vh, false);
+
+    if (getPieceCfg(activePieceId).tracker === 'mindar' && mindarController && mindarRunning) {
+      mindarController.onInputResized(videoEl);
+      const cp = mindarController.getCameraParams();
+      camera.fov = cp.fov;
+      camera.aspect = cp.aspect;
+      camera.near = cp.near;
+      camera.far = cp.far;
+      camera.updateProjectionMatrix();
+    } else {
+      camera.fov = 45;
+      camera.aspect = videoAspect;
+      camera.near = 0.2;
+      camera.far = 500;
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  function applyVariantAndOrder(rootObj, template, glbUrl) {
+    const api = window.__aurumStudioApi;
+    const mat = api
+      ? api.getVariantMaterial(glbUrl, template.userData.baseMaterial, template.userData.basePixels, activeStone, activeMetal)
+      : template.userData.baseMaterial;
+    rootObj.traverse((c) => {
+      if (c.isMesh) {
+        if (mat) c.material = mat;
+        c.renderOrder = 2;
+      }
+    });
+  }
+
+  function splitEarringPair(glbUrl, template) {
+    if (splitEarringCache.has(glbUrl)) return splitEarringCache.get(glbUrl);
+    const rootChild = template.children[0];
+    let srcMesh = null;
+    rootChild.traverse((c) => {
+      if (c.isMesh && !srcMesh) srcMesh = c;
+    });
+    if (!srcMesh || !srcMesh.geometry) return null;
+
+    const geo = srcMesh.geometry;
+    const pos = geo.attributes.position;
+    const idx = geo.index;
+    const leftIdx = [];
+    const rightIdx = [];
+
+    if (idx) {
+      const arr = idx.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        const cx = (pos.getX(arr[i]) + pos.getX(arr[i + 1]) + pos.getX(arr[i + 2])) / 3;
+        if (cx < 0) leftIdx.push(arr[i], arr[i + 1], arr[i + 2]);
+        else rightIdx.push(arr[i], arr[i + 1], arr[i + 2]);
+      }
+    }
+
+    const buildSideGeo = (indices) => {
+      const g = geo.clone();
+      g.setIndex(indices);
+      g.computeBoundingBox();
+      return g;
+    };
+
+    const res = {
+      leftGeo: buildSideGeo(leftIdx),
+      rightGeo: buildSideGeo(rightIdx),
+      rootScale: rootChild.scale.clone(),
+    };
+    splitEarringCache.set(glbUrl, res);
+    return res;
+  }
+
+  function makeAnchoredEarringMesh(sideGeo, rootScale, mat) {
+    const holder = new THREE.Group();
+    const m = new THREE.Mesh(sideGeo, mat);
+    m.scale.copy(rootScale);
+    const bb = sideGeo.boundingBox;
+    const cx = ((bb.min.x + bb.max.x) * 0.5) * rootScale.x;
+    const topY = bb.max.y * rootScale.y;
+    const cz = ((bb.min.z + bb.max.z) * 0.5) * rootScale.z;
+    m.position.set(-cx, -topY, -cz);
+    m.renderOrder = 2;
+    holder.add(m);
+    return holder;
+  }
+
+  async function refreshActivePieceMesh() {
+    const cfg = getPieceCfg(activePieceId);
+    if (titleEl) titleEl.textContent = cfg.name;
+    overlay.querySelectorAll('[data-ar-piece]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-ar-piece') === activePieceId));
+    });
+
+    const template = await Aurum3D.loadModel(cfg.glb);
+    if (!isOpen || activePieceId !== cfg.id) return;
+
+    if (cfg.tracker === 'hands') {
+      handJewelHolder.clear();
+      const clone = template.clone(true);
+      applyVariantAndOrder(clone, template, cfg.glb);
+      handJewelHolder.add(clone);
+    } else {
+      leftEarAnchor.clear();
+      rightEarAnchor.clear();
+      const split = splitEarringPair(cfg.glb, template);
+      if (!split) return;
+      const api = window.__aurumStudioApi;
+      const mat = api
+        ? api.getVariantMaterial(cfg.glb, template.userData.baseMaterial, template.userData.basePixels, activeStone, activeMetal)
+        : template.userData.baseMaterial;
+
+      const leftMesh = makeAnchoredEarringMesh(split.leftGeo, split.leftGeo ? split.rootScale : new THREE.Vector3(1, 1, 1), mat);
+      const rightMesh = makeAnchoredEarringMesh(split.rightGeo, split.rootScale, mat);
+
+      const earScale = 1.65 * userScale;
+      leftMesh.scale.setScalar(earScale);
+      rightMesh.scale.setScalar(earScale);
+      // Offset hook neatly behind cheek contour to earlobe
+      leftMesh.position.set(-0.35, -1.25, -1.05);
+      rightMesh.position.set(0.35, -1.25, -1.05);
+
+      leftEarAnchor.add(leftMesh);
+      rightEarAnchor.add(rightMesh);
+    }
+  }
+
+  async function getHandLandmarker() {
+    if (handLandmarker) return handLandmarker;
+    if (!handLandmarkerPromise) {
+      handLandmarkerPromise = (async () => {
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs');
+        const { FilesetResolver, HandLandmarker } = vision;
+        const fileset = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm'
+        );
+        const modelUrl =
+          'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+        try {
+          handLandmarker = await HandLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: modelUrl, delegate: 'GPU' },
+            runningMode: 'VIDEO',
+            numHands: 1,
+            minHandDetectionConfidence: 0.5,
+            minHandPresenceConfidence: 0.5,
+            minTrackingConfidence: 0.5,
+          });
+        } catch {
+          handLandmarker = await HandLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: modelUrl, delegate: 'CPU' },
+            runningMode: 'VIDEO',
+            numHands: 1,
+            minHandDetectionConfidence: 0.5,
+            minHandPresenceConfidence: 0.5,
+            minTrackingConfidence: 0.5,
+          });
+        }
+        return handLandmarker;
+      })();
+    }
+    return handLandmarkerPromise;
+  }
+
+  function updateHandPose(landmarks, worldLandmarks, handednessName) {
+    const mirrored = isMirrored();
+    const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+
+    const sx0 = mirrored ? 1 - landmarks[0].x : landmarks[0].x;
+    const sy0 = landmarks[0].y;
+    const sx9 = mirrored ? 1 - landmarks[9].x : landmarks[9].x;
+    const sy9 = landmarks[9].y;
+
+    const sPalm = Math.hypot((sx9 - sx0) * camera.aspect, sy9 - sy0);
+    const w0 = worldLandmarks[0];
+    const w9 = worldLandmarks[9];
+    const wPalm = Math.hypot(w9.x - w0.x, w9.y - w0.y, w9.z - w0.z) || 0.092;
+    const depthZ = Math.max(14, Math.min(180, (wPalm * 100) / Math.max(0.03, sPalm * tanHalfFov)));
+
+    const unproject = (idx) => {
+      const lm = landmarks[idx];
+      const wlm = worldLandmarks[idx];
+      const sx = mirrored ? 1 - lm.x : lm.x;
+      const sy = lm.y;
+      const z = depthZ + (wlm ? wlm.z - w9.z : (lm.z - landmarks[9].z) * 0.1) * 100;
+      return new THREE.Vector3(
+        (sx * 2 - 1) * z * tanHalfFov * camera.aspect,
+        -(sy * 2 - 1) * z * tanHalfFov,
+        -z
+      );
+    };
+
+    const p0 = unproject(0);
+    const p5 = unproject(5);
+    const p9 = unproject(9);
+    const p13 = unproject(13);
+    const p14 = unproject(14);
+    const p17 = unproject(17);
+
+    const vIndex = new THREE.Vector3().subVectors(p5, p0);
+    const vPinky = new THREE.Vector3().subVectors(p17, p0);
+    const handSign = (handednessName === 'Right' ? -1 : 1) * (mirrored ? 1 : -1);
+    const backNormal = new THREE.Vector3().crossVectors(vIndex, vPinky).multiplyScalar(handSign).normalize();
+
+    const targetPos = new THREE.Vector3();
+    const basisX = new THREE.Vector3();
+    const basisY = new THREE.Vector3();
+    const basisZ = new THREE.Vector3();
+    let targetScale = 1;
+
+    if (activePieceId === 'ring') {
+      targetPos.lerpVectors(p13, p14, 0.36);
+      basisZ.subVectors(p14, p13).normalize(); // finger axis passes through ring hole
+      basisY.copy(backNormal).addScaledVector(basisZ, -backNormal.dot(basisZ)).normalize();
+      basisX.crossVectors(basisY, basisZ).normalize();
+
+      const fingerGap = Math.min(p13.distanceTo(p9), p13.distanceTo(p17));
+      targetScale = ((fingerGap * 0.72) / 1.55) * userScale;
+
+      handOccluder.rotation.set(Math.PI / 2, 0, 0);
+      handOccluder.scale.set(0.72, 2.8, 0.72);
+    } else {
+      const forearmDir = new THREE.Vector3().subVectors(p9, p0).normalize();
+      const palmLen = p9.distanceTo(p0);
+      targetPos.copy(p0).addScaledVector(forearmDir, -palmLen * 0.24);
+      basisY.copy(forearmDir); // arm passes along bracelet Y
+      basisZ.copy(backNormal).addScaledVector(basisY, -backNormal.dot(basisY)).normalize();
+      basisX.crossVectors(basisY, basisZ).normalize();
+
+      const wristW = p5.distanceTo(p17);
+      targetScale = ((wristW * 1.15) / 1.85) * userScale;
+
+      handOccluder.rotation.set(0, 0, 0);
+      handOccluder.scale.set(0.68, 1.5, 0.56);
+    }
+
+    const rotMat = new THREE.Matrix4().makeBasis(basisX, basisY, basisZ);
+    const targetQuat = new THREE.Quaternion().setFromRotationMatrix(rotMat);
+
+    if (!handSmoothInitialized) {
+      smoothHandPos.copy(targetPos);
+      smoothHandQuat.copy(targetQuat);
+      smoothHandScale = targetScale;
+      handSmoothInitialized = true;
+    } else {
+      smoothHandPos.lerp(targetPos, 0.38);
+      smoothHandQuat.slerp(targetQuat, 0.35);
+      smoothHandScale += (targetScale - smoothHandScale) * 0.35;
+    }
+
+    handRoot.position.copy(smoothHandPos);
+    handRoot.quaternion.copy(smoothHandQuat);
+    handRoot.scale.setScalar(smoothHandScale);
+    handRoot.visible = true;
+  }
+
+  function stopTrackers() {
+    if (handLoopRaf) {
+      cancelAnimationFrame(handLoopRaf);
+      handLoopRaf = null;
+    }
+    if (mindarController && mindarRunning) {
+      mindarController.stopProcessVideo();
+      mindarRunning = false;
+    }
+    if (handRoot) handRoot.visible = false;
+    if (faceOccluder) faceOccluder.visible = false;
+    if (leftEarAnchor) leftEarAnchor.visible = false;
+    if (rightEarAnchor) rightEarAnchor.visible = false;
+    handSmoothInitialized = false;
+  }
+
+  async function ensureMindarController(mirrored) {
+    if (mindarController && mindarSetupMirrored === mirrored) {
+      return mindarController;
+    }
+    if (mindarInitPromise && mindarSetupMirrored === mirrored) {
+      return mindarInitPromise;
+    }
+    mindarSetupMirrored = mirrored;
+    mindarController = null;
+    mindarInitPromise = (async () => {
+      const { Controller } = await import('https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-face.prod.js');
+      const ctrl = new Controller({ filterMinCF: 0.001, filterBeta: 100 });
+      await ctrl.setup(mirrored);
+      mindarController = ctrl;
+      return ctrl;
+    })();
+    try {
+      return await mindarInitPromise;
+    } catch (err) {
+      mindarInitPromise = null;
+      mindarSetupMirrored = null;
+      throw err;
+    }
+  }
+
+  async function startHandsTracker(seq) {
+    stopTrackers();
+    setStatus('Loading MediaPipe Hands…');
+    const hl = await getHandLandmarker();
+    if (!isOpen || seq !== arOpSeq || getPieceCfg(activePieceId).tracker !== 'hands') return;
+
+    syncCoverLayout();
+    setStatus(activePieceId === 'ring' ? 'Hold up hand for Ring' : 'Show wrist for Bracelet');
+
+    const loop = () => {
+      if (!isOpen || seq !== arOpSeq || getPieceCfg(activePieceId).tracker !== 'hands') return;
+      handLoopRaf = requestAnimationFrame(loop);
+      if (videoEl.readyState < 2) return;
+
+      const ts = performance.now();
+      if (ts <= lastHandVideoTs) return;
+      lastHandVideoTs = ts;
+
+      try {
+        const res = hl.detectForVideo(videoEl, ts);
+        if (res && res.landmarks && res.landmarks.length > 0 && res.worldLandmarks && res.worldLandmarks.length > 0) {
+          const hName = res.handednesses?.[0]?.[0]?.categoryName || 'Right';
+          updateHandPose(res.landmarks[0], res.worldLandmarks[0], hName);
+          setStatus(activePieceId === 'ring' ? 'Ring Locked · MediaPipe Hands' : 'Bracelet Locked · MediaPipe Hands');
+        } else {
+          handRoot.visible = false;
+          handSmoothInitialized = false;
+          setStatus(activePieceId === 'ring' ? 'Show your hand to try on Ring' : 'Show your wrist to try on Bracelet');
+        }
+      } catch {}
+
+      renderer.render(scene, camera);
+    };
+    loop();
+  }
+
+  async function startMindARTracker(seq) {
+    stopTrackers();
+    setStatus('Loading MindAR Face…');
+    const mirrored = isMirrored();
+
+    const ctrl = await ensureMindarController(mirrored);
+    if (!isOpen || seq !== arOpSeq || getPieceCfg(activePieceId).tracker !== 'mindar') return;
+
+    if (!faceOccluder) {
+      const faceGeo = ctrl.createThreeFaceGeometry(THREE);
+      faceOccluder = new THREE.Mesh(faceGeo, new THREE.MeshBasicMaterial({ colorWrite: false }));
+      faceOccluder.matrixAutoUpdate = false;
+      faceOccluder.renderOrder = 0;
+      faceOccluder.visible = false;
+      scene.add(faceOccluder);
+    }
+
+    await ctrl.dummyRun(videoEl);
+    if (!isOpen || seq !== arOpSeq || getPieceCfg(activePieceId).tracker !== 'mindar') return;
+
+    mindarRunning = true;
+    syncCoverLayout();
+
+    ctrl.onUpdate = ({ hasFace, estimateResult }) => {
+      if (!isOpen || !mindarRunning) return;
+      if (hasFace && estimateResult) {
+        faceOccluder.visible = true;
+        faceOccluder.matrix.set(...estimateResult.faceMatrix);
+
+        leftEarAnchor.visible = true;
+        leftEarAnchor.matrix.set(...ctrl.getLandmarkMatrix(234));
+
+        rightEarAnchor.visible = true;
+        rightEarAnchor.matrix.set(...ctrl.getLandmarkMatrix(454));
+        setStatus('Earrings Locked · MindAR Face');
+      } else {
+        faceOccluder.visible = false;
+        leftEarAnchor.visible = false;
+        rightEarAnchor.visible = false;
+        setStatus('Align your face for MindAR Earrings');
+      }
+      renderer.render(scene, camera);
+    };
+
+    ctrl.processVideo(videoEl);
+  }
+
+  async function startCamera() {
+    permCard.hidden = true;
+    setStatus('Starting camera…');
+    if (mediaStream) {
+      mediaStream.getTracks().forEach((t) => t.stop());
+      mediaStream = null;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      permMsg.textContent = 'Camera API is unavailable in this browser. Please open over HTTPS or localhost with webcam permissions.';
+      permCard.hidden = false;
+      setStatus('Camera Unavailable');
+      return false;
+    }
+
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+      videoEl.srcObject = mediaStream;
+      await new Promise((resolve) => {
+        if (videoEl.readyState >= 1) resolve();
+        else videoEl.addEventListener('loadedmetadata', resolve, { once: true });
+      });
+      await videoEl.play();
+      syncCoverLayout();
+      return true;
+    } catch (err) {
+      permMsg.textContent =
+        err && err.name === 'NotAllowedError'
+          ? 'Camera permission was denied. Allow camera access in your browser settings and tap Enable Camera.'
+          : 'No active webcam was detected or camera access failed. Connect a camera and tap Enable Camera.';
+      permCard.hidden = false;
+      setStatus('Camera Required');
+      return false;
+    }
+  }
+
+  async function activatePiece(pieceId) {
+    const seq = ++arOpSeq;
+    activePieceId = AR_PIECES[pieceId] ? pieceId : 'ring';
+    await refreshActivePieceMesh();
+    if (!isOpen || seq !== arOpSeq || !mediaStream) return;
+    if (getPieceCfg(activePieceId).tracker === 'hands') {
+      await startHandsTracker(seq);
+    } else {
+      await startMindARTracker(seq);
+    }
+  }
+
+  function syncSwatches() {
+    overlay.querySelectorAll('[data-ar-metal]').forEach((b) => {
+      b.classList.toggle('is-active', b.getAttribute('data-ar-metal') === activeMetal);
+    });
+    overlay.querySelectorAll('[data-ar-stone]').forEach((b) => {
+      b.classList.toggle('is-active', b.getAttribute('data-ar-stone') === activeStone);
+    });
+  }
+
+  async function openAR(pieceId, opts = {}) {
+    const targetId = AR_PIECES[pieceId] ? pieceId : 'ring';
+    activePieceId = targetId;
+    if (opts.metalId) activeMetal = opts.metalId;
+    if (opts.stoneId) activeStone = opts.stoneId;
+
+    // Close Studio if launched from inside Studio
+    const studioOv = document.getElementById('studioOverlay');
+    if (studioOv && !studioOv.hidden && window.__aurumStudioApi) {
+      window.__aurumStudioApi.closeStudio();
+    }
+
+    isOpen = true;
+    Aurum3D.setPaused(true);
+    overlay.hidden = false;
+    document.body.classList.add('ar-active');
+    document.body.style.overflow = 'hidden';
+
+    ensureRenderer();
+    syncSwatches();
+    refreshActivePieceMesh();
+
+    const ok = await startCamera();
+    if (ok && isOpen) {
+      await activatePiece(activePieceId);
+    }
+  }
+
+  function closeAR() {
+    isOpen = false;
+    arOpSeq++;
+    stopTrackers();
+    if (mediaStream) {
+      mediaStream.getTracks().forEach((t) => t.stop());
+      mediaStream = null;
+    }
+    videoEl.srcObject = null;
+    overlay.hidden = true;
+    permCard.hidden = true;
+    document.body.classList.remove('ar-active');
+    document.body.style.overflow = '';
+    Aurum3D.setPaused(false);
+  }
+
+  // Bind AR triggers across site & Studio
+  document.querySelectorAll('[data-open-ar]').forEach((trigger) => {
+    trigger.addEventListener('click', (e) => {
+      e.preventDefault();
+      const drawer = document.getElementById('mobileDrawer');
+      const hamburger = document.getElementById('navHamburger');
+      if (drawer && drawer.classList.contains('is-open')) {
+        drawer.classList.remove('is-open');
+        hamburger?.classList.remove('is-open');
+        hamburger?.setAttribute('aria-expanded', 'false');
+        drawer.setAttribute('aria-hidden', 'true');
+      }
+      openAR(trigger.getAttribute('data-open-ar'));
+    });
+  });
+
+  studioLaunchArBtn?.addEventListener('click', () => {
+    const api = window.__aurumStudioApi;
+    if (!api) return openAR('ring');
+    const d = api.getDraft();
+    const mappedPiece = AR_PIECES[d.pieceId] ? d.pieceId : 'ring';
+    openAR(mappedPiece, { metalId: d.metalId, stoneId: d.stoneId });
+  });
+
+  overlay.querySelectorAll('[data-ar-piece]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextId = btn.getAttribute('data-ar-piece');
+      if (nextId !== activePieceId) activatePiece(nextId);
+    });
+  });
+
+  overlay.querySelectorAll('[data-ar-metal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeMetal = btn.getAttribute('data-ar-metal');
+      syncSwatches();
+      refreshActivePieceMesh();
+    });
+  });
+
+  overlay.querySelectorAll('[data-ar-stone]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeStone = btn.getAttribute('data-ar-stone');
+      syncSwatches();
+      refreshActivePieceMesh();
+    });
+  });
+
+  scaleSlider?.addEventListener('input', () => {
+    userScale = parseFloat(scaleSlider.value) || 1.0;
+    if (getPieceCfg(activePieceId).tracker === 'mindar') {
+      refreshActivePieceMesh();
+    }
+  });
+
+  flipBtn?.addEventListener('click', async () => {
+    facingMode = facingMode === 'user' ? 'environment' : 'user';
+    const ok = await startCamera();
+    if (ok && isOpen) await activatePiece(activePieceId);
+  });
+
+  captureBtn?.addEventListener('click', () => {
+    if (!videoEl.videoWidth || !renderer) return;
+    const out = document.createElement('canvas');
+    out.width = videoEl.videoWidth;
+    out.height = videoEl.videoHeight;
+    const ctx = out.getContext('2d');
+    if (!ctx) return;
+
+    ctx.save();
+    if (isMirrored()) {
+      ctx.translate(out.width, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(videoEl, 0, 0, out.width, out.height);
+    ctx.restore();
+
+    renderer.render(scene, camera);
+    ctx.drawImage(renderer.domElement, 0, 0, out.width, out.height);
+
+    const a = document.createElement('a');
+    a.download = `aurum-ar-${activePieceId}.png`;
+    a.href = out.toDataURL('image/png');
+    a.click();
+    setStatus('Snapshot Saved');
+  });
+
+  retryCamBtn?.addEventListener('click', async () => {
+    const ok = await startCamera();
+    if (ok && isOpen) await activatePiece(activePieceId);
+  });
+
+  cancelPermBtn?.addEventListener('click', closeAR);
+  exitBtn?.addEventListener('click', closeAR);
+  window.addEventListener('resize', () => { if (isOpen) syncCoverLayout(); });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isOpen) closeAR();
+  });
 })();
 
 // ════════════════════════════════════

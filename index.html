@@ -53,6 +53,7 @@
     <div class="nav-right">
       <a href="#maison">The Maison</a>
       <a href="#studio" class="nav-studio-link" data-open-studio="ring">3D Studio</a>
+      <a href="#ar" class="nav-ar-link" data-open-ar="ring">AR Try-On</a>
       <a href="#contact">Contact</a>
       <button class="nav-search" id="navSearch" aria-label="Search">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -70,6 +71,7 @@
       <a href="#icon" class="mobile-drawer__link">The Icon</a>
       <a href="#maison" class="mobile-drawer__link">The Maison</a>
       <a href="#studio" class="mobile-drawer__link" data-open-studio="ring">3D Studio</a>
+      <a href="#ar" class="mobile-drawer__link" data-open-ar="ring">AR Try-On</a>
       <a href="#contact" class="mobile-drawer__link">Contact</a>
     </div>
   </div>
@@ -112,6 +114,9 @@
         </a>
         <button type="button" class="hero-studio-trigger" data-open-studio="ring">
           Open 3D Studio <span>→</span>
+        </button>
+        <button type="button" class="hero-studio-trigger" data-open-ar="ring">
+          AR Try-On <span>→</span>
         </button>
       </div>
     </div>
@@ -179,7 +184,10 @@
           <p class="col-card__desc">Open sculpted gold cuff united by a hand-woven wire bridge and pavé sapphire wings.</p>
           <div class="col-card__footer">
             <span class="col-card__price">€ 18,900</span>
-            <button type="button" class="col-card__link col-card__studio-btn" data-open-studio="bracelet">3D Studio <span>→</span></button>
+            <div class="col-card__actions">
+              <button type="button" class="col-card__link col-card__studio-btn" data-open-ar="bracelet">AR Try-On</button>
+              <button type="button" class="col-card__link col-card__studio-btn" data-open-studio="bracelet">3D Studio <span>→</span></button>
+            </div>
           </div>
         </div>
       </article>
@@ -204,7 +212,10 @@
           <p class="col-card__desc">Fluid gold ribbon drops pairing radiant white diamonds with royal blue sapphires.</p>
           <div class="col-card__footer">
             <span class="col-card__price">€ 32,000</span>
-            <button type="button" class="col-card__link col-card__studio-btn" data-open-studio="earrings">3D Studio <span>→</span></button>
+            <div class="col-card__actions">
+              <button type="button" class="col-card__link col-card__studio-btn" data-open-ar="earrings">AR Try-On</button>
+              <button type="button" class="col-card__link col-card__studio-btn" data-open-studio="earrings">3D Studio <span>→</span></button>
+            </div>
           </div>
         </div>
       </article>
@@ -229,7 +240,10 @@
           <p class="col-card__desc">Elongated 18k rose-gold drops crowned with linear cascades of five brilliant diamonds.</p>
           <div class="col-card__footer">
             <span class="col-card__price">€ 14,200</span>
-            <button type="button" class="col-card__link col-card__studio-btn" data-open-studio="earrings2">3D Studio <span>→</span></button>
+            <div class="col-card__actions">
+              <button type="button" class="col-card__link col-card__studio-btn" data-open-ar="earrings2">AR Try-On</button>
+              <button type="button" class="col-card__link col-card__studio-btn" data-open-studio="earrings2">3D Studio <span>→</span></button>
+            </div>
           </div>
         </div>
       </article>
@@ -266,6 +280,7 @@
         <div class="hj-cta-row">
           <a href="#contact" class="cta-primary">Request Private Appointment</a>
           <button type="button" class="studio-inline-link" data-open-studio="ring">Customise in 3D Studio <span>→</span></button>
+          <button type="button" class="studio-inline-link" data-open-ar="ring">AR Try-On <span>→</span></button>
         </div>
       </div>
 
@@ -373,6 +388,7 @@
       <div class="fp-cta-row">
         <a href="#contact" class="cta-primary">Enquire Now</a>
         <button type="button" class="studio-inline-link" data-open-studio="earrings">Customise in 3D Studio <span>→</span></button>
+        <button type="button" class="studio-inline-link" data-open-ar="earrings">AR Try-On <span>→</span></button>
       </div>
     </div>
   </section>
@@ -476,7 +492,10 @@
     <!-- Top-Left Minimal Studio HUD -->
     <div class="studio-hud-top">
       <div class="studio-hud-card">
-        <button type="button" class="studio-exit-btn" id="studioExitBtn">← Exit Studio</button>
+        <div class="studio-hud-top-actions">
+          <button type="button" class="studio-exit-btn" id="studioExitBtn">← Exit Studio</button>
+          <button type="button" class="studio-exit-btn" id="studioLaunchArBtn">AR Try-On →</button>
+        </div>
         <h2 class="studio-hud-title" id="studioPieceTitle">Traditional L'Étoile Solitaire</h2>
         <p class="studio-hud-spec" id="studioSpecCaption">18K Yellow Gold · Sapphire · Size 6</p>
         <div class="studio-hud-price" id="studioRunningTotal">€ 18,900</div>
@@ -506,6 +525,69 @@
 
     <!-- Studio Toast -->
     <div class="studio-toast" id="studioToast" role="status" aria-live="polite" hidden></div>
+  </section>
+
+  <!-- ══════════════════════════
+       VIRTUAL AR TRY-ON (MEDIAPIPE HANDS + MINDAR FACE + THREE.JS)
+  ══════════════════════════ -->
+  <section class="ar-overlay" id="arOverlay" role="dialog" aria-modal="true" aria-label="Live AR Jewellery Try-On" hidden>
+    <div class="ar-stage" id="arStage">
+      <video id="arVideo" class="ar-video" autoplay muted playsinline></video>
+      <div class="ar-canvas-host" id="arCanvasHost"></div>
+    </div>
+
+    <!-- AR Top HUD -->
+    <div class="ar-hud-top">
+      <div class="ar-hud-left">
+        <button type="button" class="studio-exit-btn" id="arExitBtn">← Exit AR</button>
+        <h2 class="ar-title" id="arPieceTitle">L'Étoile Solitaire</h2>
+        <div class="ar-status-pill" id="arStatusBadge">Starting camera…</div>
+      </div>
+      <div class="ar-hud-actions">
+        <button type="button" class="ar-icon-pill" id="arFlipCamBtn" title="Flip Camera">Flip Cam</button>
+        <button type="button" class="ar-icon-pill" id="arCaptureBtn" title="Capture Snapshot">Capture</button>
+      </div>
+    </div>
+
+    <!-- Camera Permission / Fallback Card -->
+    <div class="ar-permission-card" id="arPermissionCard" hidden>
+      <p class="studio-panel-eyebrow">Camera Required</p>
+      <h3 class="ar-permission-title">Allow Camera Access for AR Try-On</h3>
+      <p class="ar-permission-desc" id="arPermissionMsg">
+        We use on-device MediaPipe Hand tracking for Rings &amp; Bracelets and MindAR Face tracking for Earrings. Video never leaves your device.
+      </p>
+      <div class="ar-permission-actions">
+        <button type="button" class="studio-action-btn" id="arRetryCamBtn">Enable Camera</button>
+        <button type="button" class="studio-action-btn studio-action-btn--ghost" id="arCancelPermBtn">Back</button>
+      </div>
+    </div>
+
+    <!-- AR Bottom Dock & Controls -->
+    <div class="ar-bottom-panel">
+      <div class="ar-tune-row">
+        <label class="ar-slider-wrap" for="arScaleSlider">
+          <span>Fit</span>
+          <input type="range" id="arScaleSlider" min="0.65" max="1.5" step="0.05" value="1" />
+        </label>
+        <div class="ar-swatch-group" aria-label="AR Metal Finish">
+          <button type="button" class="ar-swatch" data-ar-metal="18k-yellow" style="background:#D1B06B;" title="18K Yellow Gold"></button>
+          <button type="button" class="ar-swatch" data-ar-metal="18k-rose" style="background:#D6A692;" title="18K Rose Gold"></button>
+          <button type="button" class="ar-swatch" data-ar-metal="platinum" style="background:#C5C6C2;" title="Platinum 950"></button>
+        </div>
+        <div class="ar-swatch-group" aria-label="AR Gemstone">
+          <button type="button" class="ar-swatch" data-ar-stone="sapphire" style="background:#1c3d72;" title="Sapphire"></button>
+          <button type="button" class="ar-swatch" data-ar-stone="ruby" style="background:#7d1728;" title="Ruby"></button>
+          <button type="button" class="ar-swatch" data-ar-stone="emerald" style="background:#165936;" title="Emerald"></button>
+        </div>
+      </div>
+
+      <div class="ar-dock" role="toolbar" aria-label="AR Try-On Piece Selector">
+        <button type="button" class="studio-dock-btn" data-ar-piece="ring" aria-pressed="true">Ring</button>
+        <button type="button" class="studio-dock-btn" data-ar-piece="bracelet" aria-pressed="false">Bracelet</button>
+        <button type="button" class="studio-dock-btn" data-ar-piece="earrings" aria-pressed="false">Éclat Dual</button>
+        <button type="button" class="studio-dock-btn" data-ar-piece="earrings2" aria-pressed="false">Drops</button>
+      </div>
+    </div>
   </section>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
